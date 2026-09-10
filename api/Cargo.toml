@@ -1,0 +1,44 @@
+[package]
+name = "pocketflow-api"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.85"
+
+[dependencies]
+axum = { version = "0.8", features = ["macros", "multipart"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
+tower = "0.5"
+tower-http = { version = "0.7", features = ["cors", "trace", "compression-gzip", "limit", "timeout"] }
+sqlx = { version = "0.9", default-features = false, features = [
+    "runtime-tokio", "tls-rustls-ring", "postgres", "macros",
+    "uuid", "chrono", "rust_decimal", "json", "migrate",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+rust_decimal = { version = "1", features = ["serde-with-str", "db-postgres", "maths"] }
+jsonwebtoken = { version = "11", default-features = false, features = ["rust_crypto"] }
+argon2 = { version = "0.6", features = ["password-hash", "alloc"] }
+rand = "0.9"
+sha2 = "0.10"
+hex = "0.4"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+validator = { version = "0.21", features = ["derive"] }
+csv = "1"
+calamine = { version = "0.36", features = ["dates"] }
+# Money Manager's .mmbak is a plain SQLite database; bundled so the image needs no system libsqlite.
+rusqlite = { version = "0.37", features = ["bundled"] }
+encoding_rs = "0.8"
+encoding_rs_io = "0.1"
+dotenvy = "0.15"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

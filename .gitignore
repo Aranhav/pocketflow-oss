@@ -1,0 +1,16 @@
+# Rust
+api/target/
+
+# Node
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+
+# Secrets — never commit
+**/.env
+**/.env.*
+!**/.env.example
+ops/.secrets.env
+
+.DS_Store
+web/tsconfig.tsbuildinfo

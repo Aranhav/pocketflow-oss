@@ -1,0 +1,65 @@
+/*
+ * Motion that belongs to the document rather than to a component.
+ *
+ * Route changes used to blink: the old page was replaced by the new one in a
+ * single frame, which on a phone reads as a flicker rather than as movement.
+ * Two mechanisms fix it, and both are deliberately tiny -- a finance app should
+ * feel quick, not animated.
+ *
+ * 1. `document.startViewTransition` (see useNavigate.ts), where the browser has
+ *    it. The default cross-fade is used as-is, only shortened.
+ * 2. A fallback keyframe on the main content, keyed to the pathname, for every
+ *    browser that does not -- which today includes iOS Safari, i.e. the exact
+ *    device this app is being hardened for.
+ *
+ * Both are switched off under `prefers-reduced-motion`.
+ */
+
+@keyframes pf-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* The new page fades in over the old one rather than the two sliding: a slide
+   implies a direction, and a bottom tab bar has none. */
+::view-transition-old(root) {
+  animation-name: pf-vt-out;
+}
+::view-transition-new(root) {
+  animation-name: pf-vt-in;
+}
+
+@keyframes pf-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes pf-vt-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .pf-route-fade {
+    animation: none !important;
+  }
+}
