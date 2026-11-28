@@ -34,6 +34,8 @@ const config: NextConfig = {
     },
   },
   async rewrites() {
+    // No key, no proxy: self-hosters without PostHog don't expose /ingest.
+    if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) return [];
     return [
       // PostHog reverse proxy. The client sends to /ingest on our own origin (see
       // src/lib/posthog.ts) so ad blockers that block *.posthog.com don't drop

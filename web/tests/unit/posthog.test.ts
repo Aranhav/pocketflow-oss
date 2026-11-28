@@ -469,6 +469,28 @@ describe("signed-in marker", () => {
     await loadPostHog();
     expect(posthog.startSessionRecording).not.toHaveBeenCalled();
   });
+
+  it("never starts recording on a reload of a session already marked signed in", async () => {
+    installWindow();
+    posthog.get_property.mockImplementation((k: string) => (k === "signed_in" ? true : undefined));
+    const { loadPostHog } = await freshModule();
+    await loadPostHog();
+    expect(posthog.startSessionRecording).not.toHaveBeenCalled();
+  });
+});
+
+describe("app route ids", () => {
+  it("scrubs account ids from reported paths", async () => {
+    const { scrubAppPath } = await import("@/lib/visitor-profile");
+    expect(scrubAppPath("/accounts/8f3a-12")).toBe("/accounts/:id");
+    expect(scrubAppPath("/accounts")).toBe("/accounts");
+    const { beforeSend } = await freshModule();
+    const ev = beforeSend({
+      event: "$pageview",
+      properties: { $pathname: "/accounts/8f3a", $current_url: "https://x.test/accounts/8f3a?q=1" },
+    });
+    expect(ev.properties).toEqual({ $pathname: "/accounts/:id", $current_url: "https://x.test/accounts/:id" });
+  });
 });
 
 describe("updateInterest", () => {

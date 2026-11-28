@@ -9,10 +9,14 @@ import { initOutboundTracking } from "@/lib/outbound-tracking";
  * here: it waits for the visitor's first interaction, and events fired in the meantime are
  * queued (see lib/posthog.ts).
  */
-syncInternalFlag();
-initVisitorProfile();
-initOutboundTracking();
+// With no PostHog key (the default for self-hosters) analytics are fully off: nothing is
+// stored in the browser and no listeners are attached.
+if (process.env.NEXT_PUBLIC_POSTHOG_KEY) {
+  syncInternalFlag();
+  initVisitorProfile();
+  initOutboundTracking();
 
-onFirstInteraction(() => {
-  void loadPostHog();
-});
+  onFirstInteraction(() => {
+    void loadPostHog();
+  });
+}

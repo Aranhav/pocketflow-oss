@@ -103,12 +103,17 @@ jobs:
           POSTHOG_KEY: ${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
           POSTHOG_HOST: ${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}
         run: |
+          # base64 keeps any quote or shell metacharacter in a secret inert in the script.
+          KEY_B64=$(printf '%s' "$POSTHOG_KEY" | base64 | tr -d '\n')
+          HOST_B64=$(printf '%s' "$POSTHOG_HOST" | base64 | tr -d '\n')
           ssh -i ~/.ssh/deploy_key -p ${{ secrets.SERVER_PORT || 22 }} -o StrictHostKeyChecking=accept-new \
             "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" 'bash -s' <<EOF
           set -e
           cd ~/pocketflow/ops
-          [ -n '$POSTHOG_KEY' ] && export NEXT_PUBLIC_POSTHOG_KEY='$POSTHOG_KEY'
-          [ -n '$POSTHOG_HOST' ] && export NEXT_PUBLIC_POSTHOG_HOST='$POSTHOG_HOST'
+          KEY=\$(printf '%s' '$KEY_B64' | base64 -d)
+          HOST=\$(printf '%s' '$HOST_B64' | base64 -d)
+          [ -n "\$KEY" ] && export NEXT_PUBLIC_POSTHOG_KEY="\$KEY"
+          [ -n "\$HOST" ] && export NEXT_PUBLIC_POSTHOG_HOST="\$HOST"
           docker compose up -d --build
           docker image prune -f
           EOF

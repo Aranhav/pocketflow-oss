@@ -23,7 +23,7 @@
 import type { CapturedNetworkRequest, PostHog } from "posthog-js";
 import { POSTHOG_PROXY_PATH, posthogHosts } from "@/lib/posthog-hosts";
 import { isInternal } from "@/lib/internal-flag";
-import { getVisitorProfile, type Interest } from "@/lib/visitor-profile";
+import { getVisitorProfile, scrubAppPath, type Interest } from "@/lib/visitor-profile";
 
 type Primitive = string | number | boolean | undefined | null;
 type Properties = Record<string, string | number | boolean>;
@@ -79,25 +79,25 @@ let signedIn = false;
 let landingHref = typeof window === "undefined" ? "" : window.location.href;
 let landingTime = new Date();
 
-/**
- * The synthetic landing $pageview: posthog-js fills $pathname, $host and the title from
- * the *current* location, so the ones that describe the landing URL are set explicitly.
- */
 /** `origin + pathname`: the part of a URL that is reported (no query, no fragment). */
 function reportedUrl(href: string): string {
   try {
     const url = new URL(href);
-    return `${url.origin}${url.pathname}`;
+    return `${url.origin}${scrubAppPath(url.pathname)}`;
   } catch {
-    return href.split(/[?#]/)[0];
+    return scrubAppPath(href.split(/[?#]/)[0]);
   }
 }
 
+/**
+ * The synthetic landing $pageview: posthog-js fills $pathname, $host and the title from
+ * the *current* location, so the ones that describe the landing URL are set explicitly.
+ */
 export function landingPageviewProps(href: string, referrer = typeof document === "undefined" ? "" : document.referrer) {
   const props: Record<string, string> = { $current_url: href };
   try {
     const url = new URL(href);
-    props.$pathname = url.pathname;
+    props.$pathname = scrubAppPath(url.pathname);
     props.$host = url.host;
   } catch {
     /* keep $current_url only */
@@ -271,12 +271,18 @@ const URL_PROPS = [
   "$initial_referrer",
 ] as const;
 
+/** Properties that hold a bare path; app route ids are scrubbed from them. */
+const PATH_PROPS = ["$pathname", "$initial_pathname"] as const;
+
 /** Drops the query string and fragment of every URL property in `bag`, in place. */
 function stripUrlProps(bag: unknown): void {
   if (!bag || typeof bag !== "object") return;
   const record = bag as Record<string, unknown>;
   for (const key of URL_PROPS) {
     if (typeof record[key] === "string") record[key] = reportedUrl(record[key] as string);
+  }
+  for (const key of PATH_PROPS) {
+    if (typeof record[key] === "string") record[key] = scrubAppPath(record[key] as string);
   }
 }
 
@@ -347,6 +353,9 @@ function runLoaded(ph: LoadedPostHog) {
     }
   }
   registerVisitorProfile(ph);
+  // `signed_in` persists in posthog's storage, so a reload or new tab of a restored
+  // session is still known to be signed in even though markSignedIn() has not run yet.
+  if (ph.get_property("signed_in") === true) signedIn = true;
   if (!isInternal()) startRecordingWhenIdle(ph);
 }
 

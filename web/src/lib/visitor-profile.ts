@@ -148,9 +148,14 @@ export function sanitizeUtm(value: string | null | undefined): string | null {
   return value && /^[A-Za-z0-9._-]{1,64}$/.test(value) ? value : null;
 }
 
+/** Replaces the id in dynamic app routes (`/accounts/<id>`) so ids never reach analytics. */
+export function scrubAppPath(pathname: string): string {
+  return pathname.replace(/^\/accounts\/[^/]+/, '/accounts/:id');
+}
+
 /** A landing path: path only (no query or fragment), starting with `/`, at most 200 characters. */
 export function sanitizeLandingPath(pathname: string | null | undefined): string {
-  const path = (pathname ?? '').split(/[?#]/)[0];
+  const path = scrubAppPath((pathname ?? '').split(/[?#]/)[0]);
   return path.startsWith('/') ? path.slice(0, 200) : '/';
 }
 
