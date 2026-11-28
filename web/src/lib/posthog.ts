@@ -67,9 +67,11 @@ type QueueItem =
 const queue: QueueItem[] = [];
 let client: PostHog | null = null;
 let loading: Promise<void> | null = null;
-// Terminal: set when init (or its loaded callback) throws. For the rest of the page load
+// Terminal: set when posthog.init itself throws. For the rest of the page load
 // nothing is queued and capture/register/person calls are no-ops.
 let failed = false;
+// True between markSignedIn() and markSignedOut(): recording stays off while signed in.
+let signedIn = false;
 
 // init() captures $pageview for whatever URL is current when it runs, which can be a
 // later page if the first interaction was a link click. Remember where the visit started
@@ -119,6 +121,7 @@ export function __resetPostHogForTests(): void {
   client = null;
   loading = null;
   failed = false;
+  signedIn = false;
   queue.length = 0;
   lastInterest = null;
   landingHref = typeof window === "undefined" ? "" : window.location.href;
@@ -183,13 +186,23 @@ export function setPersonProperties(
  * no email, name or user id is ever sent. Call after a successful sign-in or sign-up.
  */
 export function markSignedIn(): void {
+  signedIn = true;
   register({ signed_in: true });
   setPersonProperties({ pocketflow_user: true });
+  // Nothing from the signed-in app may be recorded. If PostHog has not loaded yet the
+  // `signedIn` flag keeps startRecordingWhenIdle from starting a recording later.
+  try {
+    client?.stopSessionRecording();
+  } catch {
+    /* no-op */
+  }
 }
 
 /** Clears the `signed_in` super property on sign-out. `pocketflow_user` stays: they were one. */
 export function markSignedOut(): void {
+  signedIn = false;
   register({ signed_in: false });
+  if (client && !isInternal()) startRecordingWhenIdle(client);
 }
 
 export function updateInterest(interest: Interest): void {
@@ -211,6 +224,7 @@ type LoadedPostHog = Parameters<NonNullable<NonNullable<Parameters<PostHog["init
 function startRecordingWhenIdle(ph: LoadedPostHog) {
   const start = () => {
     try {
+      if (signedIn) return;
       ph.startSessionRecording();
     } catch {
       // Recording is best-effort.
@@ -293,8 +307,12 @@ export function beforeSend<
   return event;
 }
 
-/** Recorded network entries keep timing and status only: no query, fragment, headers or bodies. */
-export function maskNetworkRequest<T extends CapturedNetworkRequest>(data: T): T {
+/**
+ * Recorded network entries keep timing and status only: no query, fragment, headers or
+ * bodies. Requests to our own API (`/api/...`) are dropped from recordings altogether, so
+ * the API surface never appears in one.
+ */
+export function maskNetworkRequest<T extends CapturedNetworkRequest>(data: T): T | null {
   const out = { ...data, requestHeaders: undefined, responseHeaders: undefined, requestBody: undefined, responseBody: undefined };
   try {
     const url = new URL(data.name);
@@ -302,6 +320,13 @@ export function maskNetworkRequest<T extends CapturedNetworkRequest>(data: T): T
   } catch {
     out.name = String(data.name ?? "").split(/[?#]/)[0];
   }
+  let path = out.name;
+  try {
+    path = new URL(out.name, "https://placeholder.invalid").pathname;
+  } catch {
+    /* keep the raw name */
+  }
+  if (path === "/api" || path.startsWith("/api/")) return null;
   return out;
 }
 
@@ -367,10 +392,9 @@ export function loadPostHog(): Promise<void> {
         loaded: (ph) => {
           try {
             runLoaded(ph);
-          } catch (error) {
-            failed = true;
-            queue.length = 0;
-            throw error;
+          } catch {
+            // PostHog has initialised; a failure in our own setup (internal flag, visitor
+            // profile, starting the recording) must not take analytics down with it.
           }
         },
       });

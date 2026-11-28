@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useRef, useState } from "react";
+import { Suspense, createContext, useContext, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -105,6 +105,9 @@ function NumberField({
  * 9 and 10 percent do is work the thumb should be doing. The field stays, for
  * the times you know the exact figure.
  */
+/** Reports that the open calculator was used (deduped per calculator by the provider). */
+const CalculatorUsedContext = createContext<() => void>(() => {});
+
 function NumberRow({
   min, max, step, format, ...field
 }: React.ComponentProps<typeof NumberField> & {
@@ -114,6 +117,7 @@ function NumberRow({
   /** What the drag bubble says: "₹12.5L", "8.5%", "20y". */
   format?: (v: number) => string;
 }) {
+  const reportUsed = useContext(CalculatorUsedContext);
   return (
     <Box sx={{ borderBottom: "1px solid", borderColor: "divider", pb: 0.25 }}>
       <FormRow label={field.label} divider={false}>
@@ -126,7 +130,12 @@ function NumberRow({
         min={min}
         max={max}
         step={step}
-        onChange={(_, v) => field.onChange(v as number)}
+        onChange={(_, v) => {
+          // MUI sliders fire no native change event, so the form-level listener never
+          // sees a drag. Reports which calculator only, never the value.
+          reportUsed();
+          field.onChange(v as number);
+        }}
         // The drag bubble prints the figure being set.
         className="ph-no-capture"
         valueLabelDisplay="auto"
@@ -686,6 +695,11 @@ function Calculators() {
   const params = useSearchParams();
   const tool = TOOLS.find((t) => t.value === params.get("tool"));
   const usedTools = useRef(new Set<string>());
+  const reportUsed = () => {
+    if (!tool || usedTools.current.has(tool.value)) return;
+    usedTools.current.add(tool.value);
+    captureEvent("calculator_used", { calculator: tool.value });
+  };
 
   // The choice lives in the URL, so the back gesture leaves the calculator
   // rather than the app, and a link to one can be shared.
@@ -701,11 +715,7 @@ function Calculators() {
         spacing={1.5}
         // Input and slider changes bubble up here. Only which calculator is reported,
         // once per page view; never a figure.
-        onChange={() => {
-          if (usedTools.current.has(tool.value)) return;
-          usedTools.current.add(tool.value);
-          captureEvent("calculator_used", { calculator: tool.value });
-        }}
+        onChange={reportUsed}
       >
         <Stack direction="row" spacing={0.5} sx={{ alignItems: "center", px: { xs: 0.5, sm: 0 } }}>
           <IconButton onClick={close} aria-label="Back to calculators" edge="start">
@@ -713,7 +723,7 @@ function Calculators() {
           </IconButton>
           <Typography variant="h2" sx={{ minWidth: 0 }} noWrap>{tool.name}</Typography>
         </Stack>
-        {tool.node}
+        <CalculatorUsedContext.Provider value={reportUsed}>{tool.node}</CalculatorUsedContext.Provider>
         <Typography variant="caption" color="text.secondary" sx={{ px: { xs: 1.5, sm: 0 }, pb: 1 }}>
           These are projections, not promises — returns are assumed steady and
           tax is not deducted. Real markets do neither.

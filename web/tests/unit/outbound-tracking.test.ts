@@ -40,10 +40,13 @@ describe("outboundLocation", () => {
 
 describe("initOutboundTracking", () => {
   let handlers: Record<string, (e: unknown) => void>;
+  let bodyBlocked: boolean;
   beforeEach(() => {
     captureEvent.mockClear();
     handlers = {};
+    bodyBlocked = false;
     vi.stubGlobal("document", {
+      body: { classList: { contains: (name: string) => bodyBlocked && name === "ph-no-capture" } },
       addEventListener: (type: string, fn: (e: unknown) => void, capture: boolean) => {
         expect(capture).toBe(true);
         handlers[type] = fn;
@@ -56,11 +59,14 @@ describe("initOutboundTracking", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const click = (href: string, location?: string, type = "click", button = 0) => {
+  const click = (href: string, location?: string, type = "click", button = 0, blockedAnchor = false) => {
     const anchor = {
       href,
       getAttribute: () => href,
-      closest: () => (location ? { getAttribute: () => location } : null),
+      closest: (selector: string) => {
+        if (selector === ".ph-no-capture") return blockedAnchor ? {} : null;
+        return location ? { getAttribute: () => location } : null;
+      },
     };
     handlers[type]({ type, button, target: { closest: () => anchor } });
   };
@@ -103,5 +109,17 @@ describe("initOutboundTracking", () => {
     expect(captureEvent).not.toHaveBeenCalled();
     click("https://example.org/", undefined, "auxclick", 1);
     expect(captureEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips links inside a ph-no-capture subtree", () => {
+    click("mailto:me@example.com", "footer", "click", 0, true);
+    expect(captureEvent).not.toHaveBeenCalled();
+  });
+
+  it("skips every click while the signed-in shell has blocked <body>", () => {
+    bodyBlocked = true;
+    click("https://example.org/", "nav");
+    click("mailto:me@example.com", "footer");
+    expect(captureEvent).not.toHaveBeenCalled();
   });
 });

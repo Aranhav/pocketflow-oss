@@ -63,8 +63,9 @@ export default function SignUpPage() {
             component="form"
             spacing={2}
             onSubmit={submit}
-            // Focus bubbles in React, so this fires on the first field touched, once.
-            onFocus={() => {
+            // Input bubbles in React, so this fires on the first real keystroke or paste in
+            // any field, once. Not on focus: the Name field is autoFocus.
+            onInput={() => {
               if (started.current) return;
               started.current = true;
               captureEvent("signup_started");

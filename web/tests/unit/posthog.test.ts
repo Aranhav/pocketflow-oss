@@ -10,6 +10,7 @@ const posthog = vi.hoisted(() => {
     unregister: vi.fn(),
     get_property: vi.fn(),
     startSessionRecording: vi.fn(),
+    stopSessionRecording: vi.fn(),
   };
   mock.init.mockImplementation((_key: string, options?: { loaded?: (ph: unknown) => void }) => {
     options?.loaded?.(mock);
@@ -178,21 +179,25 @@ describe("lazy load and queue", () => {
     expect(posthog.setPersonProperties).not.toHaveBeenCalled();
   });
 
-  it("treats a throwing loaded callback as a failed init", async () => {
+  it("keeps going when the loaded callback throws after init", async () => {
     installWindow();
     const { captureEvent, loadPostHog } = await freshModule();
-    captureEvent("lost");
+    captureEvent("queued");
     // The non-internal path of `loaded` reads get_property first.
     posthog.get_property.mockImplementationOnce(() => {
       throw new Error("loaded failed");
     });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await expect(loadPostHog()).resolves.toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
     captureEvent("later");
     await loadPostHog();
     expect(posthog.init).toHaveBeenCalledTimes(1);
-    expect(posthog.capture).not.toHaveBeenCalled();
+    expect(captured()).toEqual([
+      ["queued", {}],
+      ["later", {}],
+    ]);
   });
 });
 
@@ -294,17 +299,30 @@ describe("landing page", () => {
   it("masks recorded network entries down to origin and path", async () => {
     const { maskNetworkRequest } = await freshModule();
     const masked = maskNetworkRequest({
-      name: "https://tools.test/api/x?token=1#frag",
+      name: "https://tools.test/_next/static/x.js?token=1#frag",
       requestBody: "secret",
       responseBody: "secret",
       requestHeaders: { a: "b" },
       responseHeaders: { a: "b" },
-    } as never) as Record<string, unknown>;
-    expect(masked.name).toBe("https://tools.test/api/x");
+    } as never) as unknown as Record<string, unknown>;
+    expect(masked.name).toBe("https://tools.test/_next/static/x.js");
     expect(masked.requestBody).toBeUndefined();
     expect(masked.responseBody).toBeUndefined();
     expect(masked.requestHeaders).toBeUndefined();
     expect(masked.responseHeaders).toBeUndefined();
+  });
+
+  it("drops /api/ requests from recordings entirely", async () => {
+    const { maskNetworkRequest } = await freshModule();
+    for (const name of [
+      "https://tools.test/api/accounts?x=1",
+      "https://tools.test/api/",
+      "https://tools.test/api",
+      "/api/transactions",
+    ]) {
+      expect(maskNetworkRequest({ name } as never), name).toBeNull();
+    }
+    expect(maskNetworkRequest({ name: "https://tools.test/apiary" } as never)).not.toBeNull();
   });
 
   it("adds no extra $pageview when only the query or fragment changed", async () => {
@@ -423,6 +441,33 @@ describe("signed-in marker", () => {
     expect(posthog).not.toHaveProperty("identify");
     markSignedOut();
     expect(posthog.register).toHaveBeenLastCalledWith({ signed_in: false });
+  });
+
+  it("stops session recording on sign-in and restarts it on sign-out", async () => {
+    installWindow();
+    const { markSignedIn, markSignedOut, loadPostHog } = await freshModule();
+    await loadPostHog();
+    posthog.startSessionRecording.mockClear();
+    markSignedIn();
+    expect(posthog.stopSessionRecording).toHaveBeenCalledTimes(1);
+    markSignedOut();
+    expect(posthog.startSessionRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not restart recording on sign-out for an internal browser", async () => {
+    installWindow("/calculators", true);
+    const { markSignedOut, loadPostHog } = await freshModule();
+    await loadPostHog();
+    markSignedOut();
+    expect(posthog.startSessionRecording).not.toHaveBeenCalled();
+  });
+
+  it("never starts recording when sign-in happened before PostHog loaded", async () => {
+    installWindow();
+    const { markSignedIn, loadPostHog } = await freshModule();
+    markSignedIn();
+    await loadPostHog();
+    expect(posthog.startSessionRecording).not.toHaveBeenCalled();
   });
 });
 

@@ -9,6 +9,18 @@ const config: NextConfig = {
   // PostHog's API paths end in a slash (/ingest/e/, /ingest/flags/); Next's default
   // trailing-slash redirect would bounce them before the rewrite.
   skipTrailingSlashRedirect: true,
+  // Restores Next's trailing-slash redirect for every page except the PostHog proxy.
+  // Done here, not in middleware: a middleware version looped in production and a
+  // relative Location there throws "Invalid URL".
+  async redirects() {
+    return [
+      {
+        source: "/:path((?!ingest(?:/|$)).+?)/",
+        destination: "/:path",
+        permanent: true,
+      },
+    ];
+  },
   // The API base is read at runtime from the browser, so the same image can be
   // pointed at a different host without a rebuild.
   env: {

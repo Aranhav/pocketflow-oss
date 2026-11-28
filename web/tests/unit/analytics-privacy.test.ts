@@ -17,21 +17,21 @@ describe("the signed-in app is blocked from session recordings", () => {
   const shell = read("components/AppShell.tsx");
 
   it("the app shell root carries ph-no-capture whenever it is the signed-in shell", () => {
-    expect(shell).toContain('className={signedOut ? undefined : "ph-no-capture"}');
+    expect(shell).toMatch(/className=\{\s*signedOut\s*\?\s*undefined\s*:\s*"ph-no-capture"\s*\}/);
   });
 
   it("<body> is blocked while the signed-in shell is mounted, so portalled dialogs and menus are too", () => {
-    expect(shell).toContain('document.body.classList.add("ph-no-capture")');
-    expect(shell).toContain('document.body.classList.remove("ph-no-capture")');
+    expect(shell).toMatch(/document\.body\.classList\.add\(\s*"ph-no-capture"\s*\)/);
+    expect(shell).toMatch(/document\.body\.classList\.remove\(\s*"ph-no-capture"\s*\)/);
     expect(shell).toMatch(/if \(signedOut\) return;/);
   });
 
   it("AuthGate renders every authenticated route through AppShell, and nothing else is a shell", () => {
     const gate = read("components/AuthGate.tsx");
-    expect(gate).toContain("<AppShell>{children}</AppShell>");
+    expect(gate).toMatch(/<AppShell>\s*\{children\}\s*<\/AppShell>/);
     // The only routes rendered outside AppShell are the public screens.
-    expect(gate).toContain('const PUBLIC_ROUTES = ["/sign-in", "/sign-up", "/offline"];');
-    expect(gate).toContain('const PUBLIC_APP_ROUTES = ["/calculators"];');
+    expect(gate).toMatch(/PUBLIC_ROUTES\s*=\s*\[\s*"\/sign-in",\s*"\/sign-up",\s*"\/offline",?\s*\]/);
+    expect(gate).toMatch(/PUBLIC_APP_ROUTES\s*=\s*\[\s*"\/calculators",?\s*\]/);
   });
 
   it("no route defines its own layout other than the (public) calculators one", () => {
@@ -50,26 +50,34 @@ describe("the signed-in app is blocked from session recordings", () => {
   it("the sign-in and sign-up screens block the email, name and error elements", () => {
     for (const f of ["app/sign-in/page.tsx", "app/sign-up/page.tsx"]) {
       const text = read(f);
-      expect(text, f).toMatch(/className="ph-no-capture"\s+label="Email"/);
-      expect(text, f).toContain('<Alert severity="error" className="ph-no-capture">');
+      expect(text, f).toMatch(/<TextField\b[^>]*className="ph-no-capture"[^>]*label="Email"/);
+      expect(text, f).toMatch(/<Alert\b[^>]*className="ph-no-capture"/);
     }
-    expect(read("app/sign-up/page.tsx")).toMatch(/className="ph-no-capture"\s+label="Name"/);
+    expect(read("app/sign-up/page.tsx")).toMatch(/<TextField\b[^>]*className="ph-no-capture"[^>]*label="Name"/);
   });
 });
 
 describe("calculator results are blocked from session recordings", () => {
   const page = read("app/calculators/page.tsx");
 
+  /** The JSX returned by `function <name>(`, up to the next top-level function. */
+  const body = (name: string) => {
+    const m = page.match(new RegExp(`function ${name}\\b[\\s\\S]*?(?=\\n(?:export )?(?:default )?function |$)`));
+    return m?.[0] ?? "";
+  };
+
   it.each([
-    ["the headline result card (Hero)", '<Card className="ph-no-capture">\n      <CardContent sx={{ py: 2'],
-    ["the 'What this means' text (Meaning)", '<Box className="ph-no-capture" sx={{ px: { xs: 1.5, sm: 0 } }}>\n      <Typography variant="h3"'],
-    ["every chart and schedule card (ChartCard)", 'function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {\n  return (\n    <Card className="ph-no-capture">'],
-  ])("%s carries ph-no-capture", (_name, snippet) => {
-    expect(page).toContain(snippet);
+    ["the headline result card (Hero)", "Hero", /<Card\b[^>]*className="ph-no-capture"/],
+    ["the 'What this means' text (Meaning)", "Meaning", /<Box\b[^>]*className="ph-no-capture"/],
+    ["every chart and schedule card (ChartCard)", "ChartCard", /<Card\b[^>]*className="ph-no-capture"/],
+  ])("%s carries ph-no-capture", (_name, fn, pattern) => {
+    expect(body(fn)).toMatch(pattern);
   });
 
   it("the slider drag bubble (which prints the figure) is blocked", () => {
-    expect(page).toMatch(/className="ph-no-capture"\s+valueLabelDisplay="auto"/);
+    const slider = page.match(/<Slider\b[\s\S]*?\n\s*\/>/)?.[0] ?? "";
+    expect(slider).toMatch(/className="ph-no-capture"/);
+    expect(slider).toMatch(/valueLabelDisplay="auto"/);
   });
 
   it("every chart renders inside a blocked ChartCard", () => {
@@ -90,15 +98,15 @@ describe("recording is configured explicitly", () => {
   const src = read("lib/posthog.ts");
 
   it("masks inputs and switches off canvas, network headers and bodies, and console log", () => {
-    expect(src).toContain("maskAllInputs: true");
-    expect(src).toContain("captureCanvas: { recordCanvas: false }");
-    expect(src).toContain("recordHeaders: false");
-    expect(src).toContain("recordBody: false");
-    expect(src).toContain("enable_recording_console_log: false");
+    expect(src).toMatch(/maskAllInputs:\s*true/);
+    expect(src).toMatch(/captureCanvas:\s*\{\s*recordCanvas:\s*false\s*\}/);
+    expect(src).toMatch(/recordHeaders:\s*false/);
+    expect(src).toMatch(/recordBody:\s*false/);
+    expect(src).toMatch(/enable_recording_console_log:\s*false/);
   });
 
   it("strips query strings from recorded network URLs", () => {
-    expect(src).toContain("maskCapturedNetworkRequestFn: maskNetworkRequest");
+    expect(src).toMatch(/maskCapturedNetworkRequestFn:\s*maskNetworkRequest/);
   });
 
   it("never identifies a user", () => {

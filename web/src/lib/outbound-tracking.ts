@@ -57,8 +57,11 @@ export function initOutboundTracking(): void {
     try {
       if (event.type === 'auxclick' && (event as MouseEvent).button !== 1) return;
       const target = event.target as ClickTarget | null;
+      // The signed-in shell marks <body> `ph-no-capture`: no tracking at all while it is mounted.
+      if (document.body?.classList?.contains('ph-no-capture')) return;
       const anchor = target?.closest?.('a[href]');
       if (!anchor) return;
+      if (anchor.closest?.('.ph-no-capture')) return;
       // On an SVG <a>, `href` is an SVGAnimatedString, so read the attribute and
       // resolve it against the page URL.
       const raw = anchor.getAttribute?.('href') ?? (typeof anchor.href === 'string' ? anchor.href : anchor.href?.baseVal);
