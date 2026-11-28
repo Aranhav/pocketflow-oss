@@ -140,6 +140,17 @@ export function AppShell({
       (window.cancelIdleCallback ?? window.clearTimeout)(handle as number);
     };
   }, [router]);
+
+  // Session recording is on for the public pages and must never see the app: balances,
+  // payees, notes and names all render in here. The shell root below carries
+  // `ph-no-capture`, but dialogs, menus, drawers and toasts are portalled to <body>,
+  // outside it, so <body> is blocked for as long as the signed-in shell is mounted.
+  useEffect(() => {
+    if (signedOut) return;
+    document.body.classList.add("ph-no-capture");
+    return () => document.body.classList.remove("ph-no-capture");
+  }, [signedOut]);
+
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
   const { session, mode, signOut } = useApp();
@@ -184,7 +195,11 @@ export function AppShell({
   );
 
   return (
-    <Box sx={{ display: "flex", minHeight: "100dvh", bgcolor: "background.default" }}>
+    <Box
+      // Blocks the whole signed-in app from session recordings and autocapture.
+      className={signedOut ? undefined : "ph-no-capture"}
+      sx={{ display: "flex", minHeight: "100dvh", bgcolor: "background.default" }}
+    >
       {!signedOut && <StartScreenRedirect />}
       {desktop && (
         <Drawer

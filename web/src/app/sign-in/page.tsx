@@ -18,6 +18,7 @@ import SavingsIcon from "@mui/icons-material/Savings";
 import PhoneIphoneIcon from "@mui/icons-material/PhoneIphone";
 
 import { useApp } from "@/lib/app-context";
+import { captureEvent, markSignedIn } from "@/lib/posthog";
 
 export default function SignInPage() {
   const { signIn, setMode } = useApp();
@@ -33,6 +34,8 @@ export default function SignInPage() {
     setBusy(true);
     try {
       await signIn(email.trim(), password);
+      captureEvent("login_completed");
+      markSignedIn();
       router.replace("/");
     } catch (err) {
       setError((err as Error).message);
@@ -57,6 +60,7 @@ export default function SignInPage() {
 
           <Stack component="form" spacing={2} onSubmit={submit}>
             <TextField
+              className="ph-no-capture"
               label="Email" type="email" value={email} autoComplete="email"
               onChange={(e) => setEmail(e.target.value)} required autoFocus
             />
@@ -64,7 +68,7 @@ export default function SignInPage() {
               label="Password" type="password" value={password} autoComplete="current-password"
               onChange={(e) => setPassword(e.target.value)} required
             />
-            {error && <Alert severity="error">{error}</Alert>}
+            {error && <Alert severity="error" className="ph-no-capture">{error}</Alert>}
             <Button type="submit" variant="contained" size="large" disabled={busy}>
               {busy ? "Signing in…" : "Sign in"}
             </Button>

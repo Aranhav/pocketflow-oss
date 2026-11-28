@@ -1,0 +1,130 @@
+name: Deploy to Ubuntu Server
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:  # Allow manual triggers
+
+# One deploy at a time, and never abandon one halfway: a cancelled rsync or
+# compose build could leave the server with a half-synced tree.
+concurrency:
+  group: deploy-pocketflow
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Typecheck and unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+  deploy:
+    name: Deploy to Production
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # The server sits on a home network reachable only over Tailscale,
+      # so the runner joins the tailnet before any SSH step.
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.SERVER_HOST }}
+
+      - name: Install SSH key
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      # --delete keeps the server tree identical to the repo, so everything that
+      # exists only on the server MUST be excluded: excluded paths are neither
+      # sent nor deleted (there is deliberately no --delete-excluded).
+      #   backups/            database dumps written by ops/backup.sh
+      #   ops/.env            passwords and build args
+      #   ops/.secrets.env    secrets
+      # The rest are build output and VCS metadata that never belong on the server.
+      - name: Sync repository to server
+        run: |
+          rsync -az --delete \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='node_modules' \
+            --exclude='/web/node_modules' \
+            --exclude='/web/.next' \
+            --exclude='/api/target' \
+            --exclude='/backups/' \
+            --exclude='/ops/.env' \
+            --exclude='/ops/.secrets.env' \
+            --exclude='.env' \
+            --exclude='*.tsbuildinfo' \
+            --exclude='next-env.d.ts' \
+            -e "ssh -i ~/.ssh/deploy_key -p ${{ secrets.SERVER_PORT || 22 }} -o StrictHostKeyChecking=accept-new" \
+            ./ "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:pocketflow/"
+
+      # The PostHog key is a build-time value. ops/.env on the server normally
+      # supplies it; when the secret is set it wins (a shell variable beats the
+      # .env file in compose interpolation). The script goes over stdin so the
+      # values never appear in a process list.
+      - name: Build and restart
+        env:
+          POSTHOG_KEY: ${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
+          POSTHOG_HOST: ${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p ${{ secrets.SERVER_PORT || 22 }} -o StrictHostKeyChecking=accept-new \
+            "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" 'bash -s' <<EOF
+          set -e
+          cd ~/pocketflow/ops
+          [ -n '$POSTHOG_KEY' ] && export NEXT_PUBLIC_POSTHOG_KEY='$POSTHOG_KEY'
+          [ -n '$POSTHOG_HOST' ] && export NEXT_PUBLIC_POSTHOG_HOST='$POSTHOG_HOST'
+          docker compose up -d --build
+          docker image prune -f
+          EOF
+
+      - name: Verify deployment
+        run: |
+          # /health is routed to the API by the edge nginx (ops/nginx.conf).
+          for url in https://pocketflow.kaiross.in/ https://pocketflow.kaiross.in/health; do
+            ok=0
+            for attempt in 1 2 3 4 5; do
+              if curl -fsS --max-time 15 "$url" > /dev/null; then
+                echo "OK $url"
+                ok=1
+                break
+              fi
+              echo "Attempt $attempt failed for $url, retrying..."
+              sleep 10
+            done
+            [ "$ok" = 1 ] || { echo "Verification failed for $url"; exit 1; }
+          done

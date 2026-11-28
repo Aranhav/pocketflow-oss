@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { cloudRepo } from "./cloud-repo";
 import { ensureSeeded, localRepo } from "./local/lazy-repo";
+import { markSignedOut } from "./posthog";
 import { modeStore, sessionStore, type StoredSession } from "./session";
 import { clearPersistedCache, removePersistedScope, scopeFor } from "./query-persist";
 import { api } from "./api";
@@ -101,6 +102,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }).catch(() => {});
     }
     sessionStore.clear();
+    markSignedOut();
     setSession(null);
     queryClient.clear();
     // The cache outlives the tab, so signing out has to erase it too --

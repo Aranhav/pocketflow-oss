@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import NextLink from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
@@ -16,6 +16,7 @@ import Typography from "@mui/material/Typography";
 import SavingsIcon from "@mui/icons-material/Savings";
 
 import { useApp } from "@/lib/app-context";
+import { captureEvent, markSignedIn } from "@/lib/posthog";
 
 export default function SignUpPage() {
   const { signUp } = useApp();
@@ -25,6 +26,7 @@ export default function SignUpPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const started = useRef(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,6 +38,8 @@ export default function SignUpPage() {
     setBusy(true);
     try {
       await signUp(email.trim(), password, name.trim());
+      captureEvent("signup_completed");
+      markSignedIn();
       router.replace("/");
     } catch (err) {
       setError((err as Error).message);
@@ -55,12 +59,24 @@ export default function SignUpPage() {
             <Typography variant="h1">Create your account</Typography>
           </Stack>
 
-          <Stack component="form" spacing={2} onSubmit={submit}>
+          <Stack
+            component="form"
+            spacing={2}
+            onSubmit={submit}
+            // Focus bubbles in React, so this fires on the first field touched, once.
+            onFocus={() => {
+              if (started.current) return;
+              started.current = true;
+              captureEvent("signup_started");
+            }}
+          >
             <TextField
+              className="ph-no-capture"
               label="Name" value={name} autoComplete="name"
               onChange={(e) => setName(e.target.value)} required autoFocus
             />
             <TextField
+              className="ph-no-capture"
               label="Email" type="email" value={email} autoComplete="email"
               onChange={(e) => setEmail(e.target.value)} required
             />
@@ -69,7 +85,7 @@ export default function SignUpPage() {
               onChange={(e) => setPassword(e.target.value)} required
               helperText="At least 8 characters."
             />
-            {error && <Alert severity="error">{error}</Alert>}
+            {error && <Alert severity="error" className="ph-no-capture">{error}</Alert>}
             <Button type="submit" variant="contained" size="large" disabled={busy}>
               {busy ? "Creating…" : "Create account"}
             </Button>

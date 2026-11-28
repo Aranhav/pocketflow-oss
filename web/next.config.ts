@@ -1,7 +1,14 @@
 import type { NextConfig } from "next";
 
+import { POSTHOG_PROXY_PATH, posthogHosts } from "./src/lib/posthog-hosts";
+
+const posthog = posthogHosts();
+
 const config: NextConfig = {
   reactStrictMode: true,
+  // PostHog's API paths end in a slash (/ingest/e/, /ingest/flags/); Next's default
+  // trailing-slash redirect would bounce them before the rewrite.
+  skipTrailingSlashRedirect: true,
   // The API base is read at runtime from the browser, so the same image can be
   // pointed at a different host without a rebuild.
   env: {
@@ -13,6 +20,22 @@ const config: NextConfig = {
     "@mui/icons-material": {
       transform: "@mui/icons-material/{{member}}",
     },
+  },
+  async rewrites() {
+    return [
+      // PostHog reverse proxy. The client sends to /ingest on our own origin (see
+      // src/lib/posthog.ts) so ad blockers that block *.posthog.com don't drop
+      // events. Static assets first: they live on a separate host. Rewrites are
+      // resolved at build time, so NEXT_PUBLIC_POSTHOG_HOST is a build arg.
+      {
+        source: `${POSTHOG_PROXY_PATH}/static/:path*`,
+        destination: `${posthog.assets}/static/:path*`,
+      },
+      {
+        source: `${POSTHOG_PROXY_PATH}/:path*`,
+        destination: `${posthog.ingest}/:path*`,
+      },
+    ];
   },
   async headers() {
     return [

@@ -5,6 +5,7 @@ import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
 import { Analytics } from "@/components/Analytics";
 import { AuthGate } from "@/components/AuthGate";
 import { Providers } from "@/components/Providers";
+import { RouteAnalytics } from "@/components/RouteAnalytics";
 
 import "./globals.css";
 
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </Providers>
         </AppRouterCacheProvider>
         <Analytics />
+        <RouteAnalytics />
       </body>
     </html>
   );
