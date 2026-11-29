@@ -115,6 +115,10 @@ jobs:
           [ -n "\$KEY" ] && export NEXT_PUBLIC_POSTHOG_KEY="\$KEY"
           [ -n "\$HOST" ] && export NEXT_PUBLIC_POSTHOG_HOST="\$HOST"
           docker compose up -d --build
+          # nginx caches upstream IPs, and compose does not recreate edge when
+          # only web/api change. Recreate it so it can never point at a stale
+          # container IP (ops/nginx.conf also re-resolves; this is the backstop).
+          docker compose up -d --force-recreate --no-deps edge
           docker image prune -f
           EOF
 
