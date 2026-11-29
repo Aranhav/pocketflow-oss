@@ -85,6 +85,7 @@ bash ops/e2e.sh                            # 107 core end-to-end checks
 bash ops/e2e-currency-investments.sh       # 33 currency + investment checks
 bash ops/e2e-household.sh                  # 41 household privacy checks
 node ops/local-mode-checks.mjs             # 21 checks on the on-device maths
+cd web && npm test                         # analytics and privacy unit tests (vitest)
 ```
 
 The household suite is the important one: it asserts that a child cannot see a
@@ -197,8 +198,49 @@ deployment silently, and how backups work.
 | `NEXT_PUBLIC_API_URL` | build arg | keep `/api` so the browser stays same-origin |
 | `NEXT_PUBLIC_SITE_URL` | build arg | your public URL, used for canonical links |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID` | build arg | optional; analytics stay off when unset |
+| `NEXT_PUBLIC_POSTHOG_KEY` | build arg | optional PostHog project key; PostHog stays off when unset |
+| `NEXT_PUBLIC_POSTHOG_HOST` | build arg | optional PostHog host (default `https://us.i.posthog.com`); picks the `/ingest` proxy target |
 | `ALLOW_REGISTRATION` | ops/.env | `false` closes sign-ups on a private instance |
 | `ACCESS_TOKEN_TTL_MINUTES`, `REFRESH_TOKEN_TTL_DAYS` | ops/.env | session lifetimes (optional) |
+
+## Analytics
+
+Off by default. Two optional, independent build-time switches:
+
+- **GA4** page views, via `NEXT_PUBLIC_GA_MEASUREMENT_ID`.
+- **PostHog**, via `NEXT_PUBLIC_POSTHOG_KEY` (and optionally `NEXT_PUBLIC_POSTHOG_HOST`).
+  posthog-js loads on the visitor's first interaction, talks to `/ingest` on your own
+  origin (proxied by Next, see `web/next.config.ts`), and records sessions with every input
+  masked.
+
+PocketFlow holds people's money data, so none of it may reach analytics:
+
+- The whole signed-in app (the shell root and `<body>` while it is mounted) carries
+  `ph-no-capture`, so nothing inside it is recorded or autocaptured. Recordings only show
+  public pages: sign-in and sign-up (inputs masked, email and errors blocked) and the
+  calculators (results, charts and the slider value bubble blocked).
+- Events carry no amounts, names, emails or ids: `signup_started`, `signup_completed`,
+  `login_completed`, `calculator_used {calculator}`, `outbound_clicked`,
+  `contact_cta_clicked {location}`. Only allow-listed, shape-checked properties are sent
+  and query strings are stripped from every URL. Nobody is identified; a signed-in browser
+  just gets `signed_in: true`.
+- `tests/unit/analytics-privacy.test.ts` fails if the app shell or a calculator result
+  loses its `ph-no-capture`.
+
+Visit any page once with `?kaiross_internal=1` to mark your own browser as internal
+(recording off), and `?kaiross_internal=0` to undo it.
+
+## Deploy
+
+`.github/workflows/deploy.yml` runs on every push to `main` (and manually): typecheck and
+unit tests in `web/`, then the runner joins the Tailscale network, `rsync`s the repo to
+`~/pocketflow/` on the server, runs `docker compose up -d --build` in `ops/`, and checks
+`/` and `/health` on the public site. `rsync --delete` never touches `backups/`,
+`ops/.env` or `ops/.secrets.env`; they live only on the server.
+
+Secrets: `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `SSH_PRIVATE_KEY`, `SERVER_HOST`,
+`SERVER_USER`, optionally `SERVER_PORT`, and optionally `NEXT_PUBLIC_POSTHOG_KEY` /
+`NEXT_PUBLIC_POSTHOG_HOST` (otherwise set them in the server's `ops/.env`).
 
 ## Contributing
 
