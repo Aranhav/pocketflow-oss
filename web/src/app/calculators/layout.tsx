@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { SITE_URL } from "@/lib/site-url";
+
 /**
  * The one part of the app that is worth finding from a search engine.
  *
@@ -9,24 +11,42 @@ import type { Metadata } from "next";
  * `absolute` because the root layout appends " · PocketFlow" to everything,
  * and this title already ends in the product name.
  */
-/** Public origin, set at build time; a placeholder keeps local builds valid. */
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://pocketflow.example.com").replace(/\/$/, "");
+const DESCRIPTION =
+  "Free SIP, fixed deposit, recurring deposit, loan EMI and savings goal calculators. Figures update as you type, no sign-up needed.";
 
 export const metadata: Metadata = {
   title: { absolute: "SIP, FD, RD, EMI & Goal Calculators — PocketFlow" },
-  description:
-    "Free SIP, fixed deposit, recurring deposit, loan EMI and savings goal calculators. Figures update as you type, no sign-up needed.",
+  description: DESCRIPTION,
   alternates: { canonical: `${SITE_URL}/calculators` },
   openGraph: {
     type: "website",
     siteName: "PocketFlow",
     url: `${SITE_URL}/calculators`,
     title: "SIP, FD, RD, EMI & Goal Calculators — PocketFlow",
-    description:
-      "Free SIP, fixed deposit, recurring deposit, loan EMI and savings goal calculators. Figures update as you type, no sign-up needed.",
+    description: DESCRIPTION,
   },
 };
 
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "PocketFlow calculators",
+  applicationCategory: "FinanceApplication",
+  operatingSystem: "Any",
+  url: `${SITE_URL}/calculators`,
+  description: DESCRIPTION,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+};
+
 export default function CalculatorsLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        // `<` escaped so the JSON can never close the script element.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c") }}
+      />
+      {children}
+    </>
+  );
 }
