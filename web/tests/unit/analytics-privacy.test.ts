@@ -28,7 +28,7 @@ describe("the signed-in app is blocked from session recordings", () => {
 
   it("AuthGate renders every authenticated route through AppShell, and nothing else is a shell", () => {
     const gate = read("components/AuthGate.tsx");
-    expect(gate).toMatch(/<AppShell>\s*\{children\}\s*<\/AppShell>/);
+    expect(gate).toMatch(/<AppShell signedOut=\{shell === "signedOut"\}>\{children\}<\/AppShell>/);
     // The only routes rendered outside AppShell are the public screens.
     const routes = read("lib/public-routes.ts");
     expect(routes).toMatch(/PUBLIC_ROUTES\s*=\s*\[\s*"\/sign-in",\s*"\/sign-up",\s*"\/offline",?\s*\]/);

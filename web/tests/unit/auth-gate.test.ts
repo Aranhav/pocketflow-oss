@@ -14,7 +14,10 @@ vi.mock("@/lib/app-context", () => ({
   useApp: () => ({ ready: false, signedIn: false }),
 }));
 vi.mock("@/components/SignInView", () => ({ SignInView: () => null }));
-vi.mock("@/components/AppShell", () => ({ AppShell: () => null }));
+vi.mock("@/components/AppShell", () => ({
+  AppShell: ({ children, signedOut }: { children: React.ReactNode; signedOut?: boolean }) =>
+    createElement("div", { "data-shell": signedOut ? "out" : "in" }, children),
+}));
 
 import { AuthGate } from "@/components/AuthGate";
 
@@ -36,12 +39,24 @@ describe("AuthGate before the session is ready", () => {
   const render = () =>
     renderToString(createElement(AuthGate, null, createElement("p", null, "REAL-CONTENT")));
 
-  it.each(["/calculators", "/calculators/sip", "/sign-in", "/sign-up", "/offline"])(
-    "renders children at once on %s",
+  it.each(["/calculators", "/calculators/sip"])(
+    "renders children inside the signed-out shell on %s",
     (p) => {
       pathname = p;
       const html = render();
       expect(html).toContain("REAL-CONTENT");
+      expect(html).toContain('data-shell="out"');
+      expect(html).not.toContain("pf-boot-splash");
+    },
+  );
+
+  it.each(["/sign-in", "/sign-up", "/offline"])(
+    "renders children at once, bare, on %s",
+    (p) => {
+      pathname = p;
+      const html = render();
+      expect(html).toContain("REAL-CONTENT");
+      expect(html).not.toContain("data-shell");
       expect(html).not.toContain("pf-boot-splash");
     },
   );

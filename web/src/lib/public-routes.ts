@@ -24,3 +24,23 @@ export function isPublicAppRoute(pathname: string): boolean {
 export function isPublicPath(pathname: string): boolean {
   return isPublicRoute(pathname) || isPublicAppRoute(pathname);
 }
+
+export type GateShell = "bare" | "signedOut" | "signedIn" | "splash" | "none";
+
+/**
+ * What AuthGate puts around its children. Kept pure so the one property that
+ * matters can be tested: a public app route is wrapped in the app shell both
+ * before and after the session is read, so the children are never remounted
+ * (which would drop typed input and re-fire analytics).
+ *
+ * - bare: children alone (sign-in, sign-up, offline)
+ * - signedOut / signedIn: children inside AppShell, with that chrome
+ * - splash: the boot splash, for pages that do need a session
+ * - none: nothing; the visitor is being redirected to sign in
+ */
+export function gateShell(pathname: string, ready: boolean, signedIn: boolean): GateShell {
+  if (isPublicRoute(pathname)) return "bare";
+  if (isPublicAppRoute(pathname)) return ready && signedIn ? "signedIn" : "signedOut";
+  if (!ready) return "splash";
+  return signedIn ? "signedIn" : "none";
+}
