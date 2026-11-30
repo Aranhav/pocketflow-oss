@@ -122,6 +122,16 @@ jobs:
           docker image prune -f
           EOF
 
+      - name: Purge Cloudflare cache for this site
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+        run: |
+          curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"hosts":["pocketflow.kaiross.in"]}' | tee /dev/stderr | grep -q '"success":true'
+
       - name: Verify deployment
         run: |
           # /health is routed to the API by the edge nginx (ops/nginx.conf).
