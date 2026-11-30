@@ -49,12 +49,12 @@ describe("the signed-in app is blocked from session recordings", () => {
   });
 
   it("the sign-in and sign-up screens block the email, name and error elements", () => {
-    for (const f of ["components/SignInView.tsx", "app/sign-up/page.tsx"]) {
+    for (const f of ["components/SignInView.tsx", "components/SignUpView.tsx"]) {
       const text = read(f);
       expect(text, f).toMatch(/<TextField\b[^>]*className="ph-no-capture"[^>]*label="Email"/);
       expect(text, f).toMatch(/<Alert\b[^>]*className="ph-no-capture"/);
     }
-    expect(read("app/sign-up/page.tsx")).toMatch(/<TextField\b[^>]*className="ph-no-capture"[^>]*label="Name"/);
+    expect(read("components/SignUpView.tsx")).toMatch(/<TextField\b[^>]*className="ph-no-capture"[^>]*label="Name"/);
   });
 });
 
@@ -111,7 +111,7 @@ describe("recording is configured explicitly", () => {
   });
 
   it("never identifies a user", () => {
-    for (const f of ["lib/posthog.ts", "app/sign-in/page.tsx", "app/sign-up/page.tsx", "lib/app-context.tsx"]) {
+    for (const f of ["lib/posthog.ts", "app/sign-in/page.tsx", "app/sign-up/page.tsx", "components/SignUpView.tsx", "lib/app-context.tsx"]) {
       expect(read(f), f).not.toMatch(/\.identify\(/);
     }
   });
