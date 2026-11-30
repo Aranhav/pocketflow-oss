@@ -63,3 +63,18 @@
     animation: none !important;
   }
 }
+
+/*
+ * First paint before hydration, on pages that need a session. AuthGate renders
+ * both; the probe script in the layout sets `data-pf-out` on <html> when there
+ * is no stored session, which swaps the splash for the sign-in card.
+ */
+.pf-boot-signin {
+  display: none;
+}
+html[data-pf-out] .pf-boot-signin {
+  display: block;
+}
+html[data-pf-out] .pf-boot-splash {
+  display: none;
+}

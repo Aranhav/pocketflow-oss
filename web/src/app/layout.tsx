@@ -7,6 +7,8 @@ import { AuthGate } from "@/components/AuthGate";
 import { Providers } from "@/components/Providers";
 import { RouteAnalytics } from "@/components/RouteAnalytics";
 
+import { SESSION_PROBE } from "@/lib/session-probe";
+
 import "./globals.css";
 
 // Self-hosted by next/font, so there is no render-blocking request to Google
@@ -57,6 +59,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SESSION_PROBE }} />
+      </head>
       <body>
         <AppRouterCacheProvider options={{ key: "mui" }}>
           <Providers>
