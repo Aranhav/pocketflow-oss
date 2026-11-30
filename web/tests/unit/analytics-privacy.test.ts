@@ -30,8 +30,9 @@ describe("the signed-in app is blocked from session recordings", () => {
     const gate = read("components/AuthGate.tsx");
     expect(gate).toMatch(/<AppShell>\s*\{children\}\s*<\/AppShell>/);
     // The only routes rendered outside AppShell are the public screens.
-    expect(gate).toMatch(/PUBLIC_ROUTES\s*=\s*\[\s*"\/sign-in",\s*"\/sign-up",\s*"\/offline",?\s*\]/);
-    expect(gate).toMatch(/PUBLIC_APP_ROUTES\s*=\s*\[\s*"\/calculators",?\s*\]/);
+    const routes = read("lib/public-routes.ts");
+    expect(routes).toMatch(/PUBLIC_ROUTES\s*=\s*\[\s*"\/sign-in",\s*"\/sign-up",\s*"\/offline",?\s*\]/);
+    expect(routes).toMatch(/PUBLIC_APP_ROUTES\s*=\s*\[\s*"\/calculators",?\s*\]/);
   });
 
   it("no route defines its own layout other than the (public) calculators one", () => {

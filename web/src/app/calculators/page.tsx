@@ -690,10 +690,9 @@ const TOOLS = [
  * says what each calculator is for in words; opening one puts the figure you
  * came for at the top of its own screen, where it belongs.
  */
-function Calculators() {
+function Calculators({ toolValue }: { toolValue: string | null }) {
   const router = useRouter();
-  const params = useSearchParams();
-  const tool = TOOLS.find((t) => t.value === params.get("tool"));
+  const tool = TOOLS.find((t) => t.value === toolValue);
   const usedTools = useRef(new Set<string>());
   const reportUsed = () => {
     if (!tool || usedTools.current.has(tool.value)) return;
@@ -788,11 +787,20 @@ function Calculators() {
   );
 }
 
+/** Reads the chosen calculator from the URL, which a prerender cannot know. */
+function CalculatorsFromUrl() {
+  const params = useSearchParams();
+  return <Calculators toolValue={params.get("tool")} />;
+}
+
 export default function CalculatorsPage() {
-  // useSearchParams needs a boundary to suspend against during prerender.
+  // useSearchParams needs a boundary to suspend against during prerender, and
+  // whatever the fallback renders is what ends up in the server HTML. It is the
+  // list, not null: that is the page a crawler (or anyone without JavaScript)
+  // should read, and a link straight to one calculator swaps it on the client.
   return (
-    <Suspense fallback={null}>
-      <Calculators />
+    <Suspense fallback={<Calculators toolValue={null} />}>
+      <CalculatorsFromUrl />
     </Suspense>
   );
 }
