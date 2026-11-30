@@ -48,7 +48,7 @@ describe("the signed-in app is blocked from session recordings", () => {
   });
 
   it("the sign-in and sign-up screens block the email, name and error elements", () => {
-    for (const f of ["app/sign-in/page.tsx", "app/sign-up/page.tsx"]) {
+    for (const f of ["components/SignInView.tsx", "app/sign-up/page.tsx"]) {
       const text = read(f);
       expect(text, f).toMatch(/<TextField\b[^>]*className="ph-no-capture"[^>]*label="Email"/);
       expect(text, f).toMatch(/<Alert\b[^>]*className="ph-no-capture"/);
