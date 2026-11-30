@@ -7,40 +7,27 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 
 import { useApp } from "@/lib/app-context";
+import { gateShell, isPublicPath } from "@/lib/public-routes";
 import { AppShell } from "./AppShell";
 import { SignInView } from "./SignInView";
-
-/** Pages with no shell at all: the ones you see before there is an app. */
-const PUBLIC_ROUTES = ["/sign-in", "/sign-up", "/offline"];
-
-/**
- * Public, but still part of the app.
- *
- * The calculators are arithmetic on numbers typed into the page — they read
- * nothing from the API and write nothing back — so demanding an account before
- * showing them turned a page worth finding from a search engine into a login
- * wall. They render inside the ordinary shell, with a sign-in button where the
- * account avatar would be.
- */
-const PUBLIC_APP_ROUTES = ["/calculators"];
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { ready, signedIn } = useApp();
   const pathname = usePathname();
   const router = useRouter();
-  const isPublic = PUBLIC_ROUTES.includes(pathname);
-  const isPublicApp = PUBLIC_APP_ROUTES.some(
-    (route) => pathname === route || pathname.startsWith(`${route}/`),
-  );
+  const isPublic = isPublicPath(pathname);
 
   useEffect(() => {
-    if (ready && !signedIn && !isPublic && !isPublicApp) router.replace("/sign-in");
-  }, [ready, signedIn, isPublic, isPublicApp, router]);
+    if (ready && !signedIn && !isPublic) router.replace("/sign-in");
+  }, [ready, signedIn, isPublic, router]);
 
   // Session state lives in localStorage, so the server cannot know whether the
-  // user is signed in. Pages that need no session (sign-in, sign-up) render at
-  // once, so their server-rendered HTML is what the visitor sees rather than a
-  // blank spinner until hydration.
+  // user is signed in. Pages that need no session render at once, so their
+  // server-rendered HTML is what the visitor sees rather than a blank spinner
+  // until hydration: sign-in, sign-up and offline bare, the calculators inside
+  // the signed-out shell. The calculators keep that same AppShell element when
+  // the session is read (only its props change), so their children are never
+  // remounted and typed input survives.
   //
   // Everywhere else the server renders two candidates and CSS picks one before
   // first paint: a tiny inline script in the layout sets `data-pf-out` on <html>
@@ -49,8 +36,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // the splash. A signed-in visitor never sees a login form flash: without the
   // attribute only the splash shows. Either way the first paint is real,
   // server-rendered content, not something that waits on hydration.
-  if (!ready) {
-    if (isPublic) return <>{children}</>;
+  const shell = gateShell(pathname, ready, signedIn);
+  if (shell === "bare") return <>{children}</>;
+  if (shell === "none") return null;
+  if (shell === "splash") {
     return (
       <>
         <Stack
@@ -65,22 +54,12 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             Opening your ledger…
           </Typography>
         </Stack>
-        {/* The calculators are open to a signed-out visitor, who must not be
-            shown a login card on the way in. */}
-        {!isPublicApp && (
-          <div className="pf-boot-signin">
-            <SignInView />
-          </div>
-        )}
+        <div className="pf-boot-signin">
+          <SignInView />
+        </div>
       </>
     );
   }
 
-  if (isPublic) return <>{children}</>;
-  if (!signedIn) {
-    if (!isPublicApp) return null;
-    return <AppShell signedOut>{children}</AppShell>;
-  }
-
-  return <AppShell>{children}</AppShell>;
+  return <AppShell signedOut={shell === "signedOut"}>{children}</AppShell>;
 }

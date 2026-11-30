@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NextLink from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { StartScreenRedirect } from "@/components/StartScreenRedirect";
 import AppBar from "@mui/material/AppBar";
 import Avatar from "@mui/material/Avatar";
@@ -117,6 +117,30 @@ function ThemeToggle() {
   );
 }
 
+/**
+ * The add-transaction dialog. It reads the query string, which would force the
+ * whole shell out of server rendering, so it sits behind its own Suspense
+ * boundary and the public pages can still be rendered with the shell.
+ */
+function AddTransactionHost({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // The installed app's shortcuts land on ?new=expense / ?new=income; without
+  // this they would open the page and do nothing.
+  const shortcutKind = searchParams.get("new");
+  return (
+    <TransactionDialog
+      open={open || shortcutKind === "expense" || shortcutKind === "income"}
+      initialKind={shortcutKind === "income" ? "income" : "expense"}
+      onClose={() => {
+        onClose();
+        if (shortcutKind) router.replace(pathname);
+      }}
+    />
+  );
+}
+
 export function AppShell({
   children,
   signedOut = false,
@@ -156,10 +180,6 @@ export function AppShell({
   const { session, mode, signOut } = useApp();
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const searchParams = useSearchParams();
-  // The installed app's shortcuts land on ?new=expense / ?new=income; without
-  // this they would open the page and do nothing.
-  const shortcutKind = searchParams.get("new");
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
 
   const active = useMemo(() => {
@@ -426,14 +446,9 @@ export function AppShell({
           categories it needs — which is exactly why it stays out of the way
           when there is no account to read them from. */}
       {!signedOut && (
-        <TransactionDialog
-          open={addOpen || shortcutKind === "expense" || shortcutKind === "income"}
-          initialKind={shortcutKind === "income" ? "income" : "expense"}
-          onClose={() => {
-            setAddOpen(false);
-            if (shortcutKind) router.replace(pathname);
-          }}
-        />
+        <Suspense fallback={null}>
+          <AddTransactionHost open={addOpen} onClose={() => setAddOpen(false)} />
+        </Suspense>
       )}
     </Box>
   );
