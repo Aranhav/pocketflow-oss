@@ -18,6 +18,8 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   title: { absolute: "SIP, FD, RD, EMI & Goal Calculators — PocketFlow" },
   description: DESCRIPTION,
+  // Opts back in: the root layout makes every route noindex by default.
+  robots: { index: true, follow: true },
   alternates: { canonical: `${SITE_URL}/calculators` },
   openGraph: {
     type: "website",
