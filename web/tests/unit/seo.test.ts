@@ -18,14 +18,11 @@ describe("sitemap", () => {
 });
 
 describe("robots", () => {
-  it("allows the calculators, blocks the signed-in app and points at the sitemap", () => {
+  it("lets crawlers reach every page (so they see the noindex) and points at the sitemap", () => {
     const out = robots();
     const rule = Array.isArray(out.rules) ? out.rules[0] : out.rules;
-    expect(rule.allow).toContain("/calculators");
-    expect(rule.allow).toContain("/");
-    for (const route of ["/dashboard", "/transactions", "/settings", "/offline"]) {
-      expect(rule.disallow).toContain(route);
-    }
+    expect(rule.allow).toBe("/");
+    expect(rule.disallow).toBeUndefined();
     expect(out.sitemap).toBe(`${SITE_URL}/sitemap.xml`);
   });
 });
