@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { SITE_URL } from "@/lib/site-url";
+import { zoomableViewport } from "@/lib/zoomable-viewport";
 
 /**
  * The one part of the app that is worth finding from a search engine.
@@ -26,6 +27,9 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
   },
 };
+
+// Readable signed out, so it may be pinch-zoomed (the signed-in app may not).
+export const viewport = zoomableViewport;
 
 const JSON_LD = {
   "@context": "https://schema.org",

@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NextLink from "next/link";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { StartScreenRedirect } from "@/components/StartScreenRedirect";
 import AppBar from "@mui/material/AppBar";
 import Avatar from "@mui/material/Avatar";
@@ -24,8 +24,6 @@ import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Toolbar from "@mui/material/Toolbar";
 import Typography from "@mui/material/Typography";
-import useMediaQuery from "@mui/material/useMediaQuery";
-import { useTheme } from "@mui/material/styles";
 
 import AddIcon from "@mui/icons-material/Add";
 import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
@@ -175,11 +173,26 @@ export function AppShell({
     return () => document.body.classList.remove("ph-no-capture");
   }, [signedOut]);
 
-  const theme = useTheme();
-  const desktop = useMediaQuery(theme.breakpoints.up("md"));
   const { session, mode, signOut } = useApp();
+  // The route fade is for navigations. On the first render the page arrives in
+  // the server HTML, and fading it in from opacity 0 delays its first paint --
+  // and so the largest contentful paint -- by the length of the animation.
+  const entryPath = useRef(pathname);
+  const navigated = useRef(false);
+  if (pathname !== entryPath.current) navigated.current = true;
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  // The "More" sheet is hidden by CSS from md up, but a Modal keeps its scroll
+  // lock and focus trap while mounted open. Close it if the viewport crosses
+  // the md breakpoint (900px, the MUI default) while it is open.
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width:900px)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMoreOpen(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
 
   const active = useMemo(() => {
@@ -221,41 +234,45 @@ export function AppShell({
       sx={{ display: "flex", minHeight: "100dvh", bgcolor: "background.default" }}
     >
       {!signedOut && <StartScreenRedirect />}
-      {desktop && (
-        <Drawer
-          variant="permanent"
-          sx={{
+      {/* The mobile/desktop split is CSS, not useMediaQuery: that hook is false on
+          the server and on the first client render, so a desktop visitor was
+          served the phone layout and the sidebar popped in after hydration,
+          shoving the page sideways (CLS). Both variants are in the HTML and the
+          breakpoint picks one before first paint. */}
+      <Drawer
+        variant="permanent"
+        sx={{
+          display: { xs: "none", md: "block" },
+          width: 248,
+          flexShrink: 0,
+          "& .MuiDrawer-paper": {
             width: 248,
-            flexShrink: 0,
-            "& .MuiDrawer-paper": {
-              width: 248,
-              boxSizing: "border-box",
-              borderRight: "1px solid var(--mui-palette-divider)",
-              bgcolor: "background.paper",
-            },
-          }}
-        >
-          <Toolbar sx={{ gap: 1.25 }}>
-            <Avatar sx={{ bgcolor: "primary.main", width: 32, height: 32 }}>
-              <SavingsIcon fontSize="small" />
-            </Avatar>
-            <Typography variant="h3">PocketFlow</Typography>
-          </Toolbar>
-          <Divider />
-          {navList(DESKTOP_NAV)}
-          <Box sx={{ mt: "auto", p: 2 }}>
-            <ModeChip />
-          </Box>
-        </Drawer>
-      )}
+            boxSizing: "border-box",
+            borderRight: "1px solid var(--mui-palette-divider)",
+            bgcolor: "background.paper",
+          },
+        }}
+      >
+        <Toolbar sx={{ gap: 1.25 }}>
+          <Avatar sx={{ bgcolor: "primary.main", width: 32, height: 32 }}>
+            <SavingsIcon fontSize="small" />
+          </Avatar>
+          <Typography variant="h3">PocketFlow</Typography>
+        </Toolbar>
+        <Divider />
+        {navList(DESKTOP_NAV)}
+        <Box sx={{ mt: "auto", p: 2 }}>
+          <ModeChip />
+        </Box>
+      </Drawer>
 
       <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
         <AppBar position="sticky">
           <Toolbar sx={{ gap: 1 }}>
             {/* Signed out the bar carries the product, not the page: whoever
                 arrived here from a search has no idea what app they are in. */}
-            {signedOut && !desktop && (
-              <Avatar sx={{ bgcolor: "primary.main", width: 28, height: 28 }}>
+            {signedOut && (
+              <Avatar sx={{ display: { md: "none" }, bgcolor: "primary.main", width: 28, height: 28 }}>
                 <SavingsIcon sx={{ fontSize: 17 }} />
               </Avatar>
             )}
@@ -268,17 +285,17 @@ export function AppShell({
             </Typography>
             {/* The chip is the first thing to go when space is tight; the
                 same state is always visible in Settings. */}
-            {!desktop && !signedOut && (
-              <Box sx={{ display: { xs: "none", sm: "block" } }}>
+            {!signedOut && (
+              <Box sx={{ display: { xs: "none", sm: "block", md: "none" } }}>
                 <ModeChip />
               </Box>
             )}
-            {desktop && !signedOut && (
+            {!signedOut && (
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
                 onClick={() => setAddOpen(true)}
-                sx={{ mr: 0.5 }}
+                sx={{ display: { xs: "none", md: "inline-flex" }, mr: 0.5 }}
               >
                 Add
               </Button>
@@ -352,7 +369,7 @@ export function AppShell({
           // animation only runs when the element is new. Search-param changes
           // keep the same key, so filtering a list does not flash.
           key={pathname}
-          className="pf-route-fade"
+          className={navigated.current ? "pf-route-fade" : undefined}
           sx={{
             flex: 1,
             // Edge to edge on a phone: the cards are flat and full-bleed there,
@@ -374,73 +391,72 @@ export function AppShell({
         </Box>
       </Box>
 
-      {!desktop && (
-        <>
-          {/* One + that means "add the thing this page is about". The glyph
-              never changes -- only what it does, and what it says it does. */}
-          {showFab && (
-            <Fab
-              color="primary"
-              aria-label={fabLabel}
-              onClick={() => (primaryAction ? primaryAction.run() : setAddOpen(true))}
-              sx={{
-                position: "fixed",
-                right: 16,
-                bottom: "calc(76px + env(safe-area-inset-bottom))",
-                zIndex: (t) => t.zIndex.appBar + 1,
-              }}
-            >
-              <AddIcon />
-            </Fab>
-          )}
-
-          {/* A visitor who is not signed in has nowhere for these tabs to
-              go but the sign-in page, so the bar stays hidden until they are. */}
-          {!signedOut && (
-          <Paper
-            elevation={0}
-            sx={{
-              position: "fixed",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              borderTop: "1px solid var(--mui-palette-divider)",
-              pb: "env(safe-area-inset-bottom)",
-              zIndex: (t) => t.zIndex.appBar,
-            }}
-          >
-            <BottomNavigation
-              value={bottomValue}
-              showLabels
-              onChange={(_, value) => {
-                if (value === "more") setMoreOpen(true);
-                else navigate(value);
-              }}
-            >
-              {PRIMARY.map((item) => (
-                <BottomNavigationAction
-                  key={item.href}
-                  value={item.href}
-                  label={item.label}
-                  icon={item.icon}
-                />
-              ))}
-              <BottomNavigationAction value="more" label="More" icon={<MoreHorizIcon />} />
-            </BottomNavigation>
-          </Paper>
-          )}
-
-          <Drawer
-            anchor="bottom"
-            open={moreOpen}
-            onClose={() => setMoreOpen(false)}
-            slotProps={{ paper: { sx: { borderRadius: "18px 18px 0 0", pb: "env(safe-area-inset-bottom)" } } }}
-          >
-            <Box sx={{ width: 40, height: 4, bgcolor: "divider", borderRadius: 2, mx: "auto", mt: 1.5 }} />
-            {navList(SECONDARY)}
-          </Drawer>
-        </>
+      {/* One + that means "add the thing this page is about". The glyph
+          never changes -- only what it does, and what it says it does. */}
+      {showFab && (
+        <Fab
+          color="primary"
+          aria-label={fabLabel}
+          onClick={() => (primaryAction ? primaryAction.run() : setAddOpen(true))}
+          sx={{
+            display: { md: "none" },
+            position: "fixed",
+            right: 16,
+            bottom: "calc(76px + env(safe-area-inset-bottom))",
+            zIndex: (t) => t.zIndex.appBar + 1,
+          }}
+        >
+          <AddIcon />
+        </Fab>
       )}
+
+      {/* A visitor who is not signed in has nowhere for these tabs to
+          go but the sign-in page, so the bar stays hidden until they are. */}
+      {!signedOut && (
+      <Paper
+        elevation={0}
+        sx={{
+          display: { md: "none" },
+          position: "fixed",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          borderTop: "1px solid var(--mui-palette-divider)",
+          pb: "env(safe-area-inset-bottom)",
+          zIndex: (t) => t.zIndex.appBar,
+        }}
+      >
+        <BottomNavigation
+          value={bottomValue}
+          showLabels
+          onChange={(_, value) => {
+            if (value === "more") setMoreOpen(true);
+            else navigate(value);
+          }}
+        >
+          {PRIMARY.map((item) => (
+            <BottomNavigationAction
+              key={item.href}
+              value={item.href}
+              label={item.label}
+              icon={item.icon}
+            />
+          ))}
+          <BottomNavigationAction value="more" label="More" icon={<MoreHorizIcon />} />
+        </BottomNavigation>
+      </Paper>
+      )}
+
+      <Drawer
+        anchor="bottom"
+        open={moreOpen}
+        sx={{ display: { md: "none" } }}
+        onClose={() => setMoreOpen(false)}
+        slotProps={{ paper: { sx: { borderRadius: "18px 18px 0 0", pb: "env(safe-area-inset-bottom)" } } }}
+      >
+        <Box sx={{ width: 40, height: 4, bgcolor: "divider", borderRadius: 2, mx: "auto", mt: 1.5 }} />
+        {navList(SECONDARY)}
+      </Drawer>
 
       {/* Mounted even while closed, because it warms the accounts and
           categories it needs — which is exactly why it stays out of the way
