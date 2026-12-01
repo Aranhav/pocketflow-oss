@@ -40,6 +40,11 @@ export const metadata: Metadata = {
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   formatDetection: { telephone: false },
+  // Everything is noindex unless a public route opts back in (see
+  // calculators/layout.tsx), so a new signed-in page is never indexed by
+  // accident. `follow` keeps links crawlable. Not paired with a robots.txt
+  // Disallow: the crawler has to fetch the page to see this.
+  robots: { index: false, follow: true },
 };
 
 export const viewport: Viewport = {
