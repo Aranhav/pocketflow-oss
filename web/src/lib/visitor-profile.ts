@@ -1,11 +1,15 @@
 /**
- * visit_number semantics: it counts browser tab sessions per browser. A session
- * is tracked in sessionStorage, so a new tab or window (or a reopened browser)
- * starts a new visit, while reloads and navigation inside the tab do not. It is
- * incremented here at init, so it advances even if PostHog never loads (blocked,
- * no key, or the visitor never interacts); events then simply carry the number.
+ * visit_number semantics: it counts visits across every *.kaiross.in site. The long-lived
+ * record (first_* fields, visit_number) lives in a first-party cookie, `kx_vp`, scoped to
+ * `.kaiross.in` so all sites share it; a visit marker, `kx_vs` (session cookie), holds the
+ * channel and the time of the last page load. A load is a new visit when there is no marker
+ * or the last load was more than 30 minutes ago, so hopping between Kaiross sites inside one
+ * visit counts once. Off *.kaiross.in the cookies are host-only. If cookies are blocked the
+ * per-origin localStorage/sessionStorage record is used instead; an existing localStorage
+ * record seeds the cookie once. It is incremented here at init, so it advances even if
+ * PostHog never loads (blocked, no key, or the visitor never interacts).
  *
- * A small, cookieless "visitor profile" (channel, interest, device, visit
+ * A small "visitor profile" (channel, interest, device, visit
  * number) that is registered on every PostHog event. Everything here is
  * synchronous and dependency-free so it can run before the app hydrates.
  * Only hostnames are stored, never full referrer URLs, and no PII.
@@ -216,6 +220,8 @@ interface StoredVisitor {
 interface StoredSession {
   channel: Channel;
   counted: boolean;
+  /** ms timestamp of the last page load; a visit ends after 30 minutes without one. */
+  last?: number;
 }
 
 let current: VisitorProfile | null = null;
@@ -224,6 +230,8 @@ let stored: StoredVisitor | null = null;
 // each counted pageview updates it, so repeated reports (React Strict Mode's
 // double effect) of the same path are idempotent.
 let lastCountedPath: string | null = null;
+// When this page load last reported activity (init or a counted pageview), in ms.
+let lastActivity = 0;
 
 function readJson<T>(kind: 'localStorage' | 'sessionStorage', key: string): T | null {
   try {
@@ -240,6 +248,87 @@ function writeJson(kind: 'localStorage' | 'sessionStorage', key: string, value: 
   } catch {
     // Storage can be blocked; the in-memory profile still works for this page.
   }
+}
+
+const VISITOR_COOKIE = 'kx_vp';
+const SESSION_COOKIE = 'kx_vs';
+const VISIT_TIMEOUT_MS = 30 * 60 * 1000;
+const COOKIE_MAX_AGE_S = 400 * 24 * 60 * 60;
+const COOKIE_MAX_LENGTH = 1500;
+
+/** `.kaiross.in` on kaiross.in and its subdomains (one cookie for the whole network); null (host-only) elsewhere. */
+export function cookieDomainFor(hostname: string | null | undefined): string | null {
+  const host = String(hostname ?? '').toLowerCase();
+  return hostMatches(host, OWN_DOMAIN) ? `.${OWN_DOMAIN}` : null;
+}
+
+/** A visit is new without a session marker, or when the last page load was more than 30 minutes ago. */
+export function isNewVisit(session: StoredSession | null | undefined, now: number): boolean {
+  if (!session?.channel || !session.counted) return true;
+  const last = Number(session.last);
+  return !Number.isFinite(last) || now - last > VISIT_TIMEOUT_MS;
+}
+
+function readCookie(name: string): string | null {
+  try {
+    for (const part of window.document.cookie.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq > 0 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
+    }
+  } catch {
+    // Cookies unavailable.
+  }
+  return null;
+}
+
+function readCookieJson<T>(name: string): T | null {
+  try {
+    const raw = readCookie(name);
+    return raw ? (JSON.parse(decodeURIComponent(raw)) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes a first-party cookie. True only if it reads back (false when cookies are blocked or the value is too big). */
+function writeCookieJson(name: string, value: unknown, maxAgeSeconds?: number): boolean {
+  try {
+    const encoded = encodeURIComponent(JSON.stringify(value));
+    if (encoded.length > COOKIE_MAX_LENGTH) return false;
+    const domain = cookieDomainFor(window.location.hostname);
+    window.document.cookie =
+      `${name}=${encoded}; Path=/; SameSite=Lax` +
+      (maxAgeSeconds ? `; Max-Age=${maxAgeSeconds}` : '') +
+      (domain ? `; Domain=${domain}` : '') +
+      (window.location.protocol === 'https:' ? '; Secure' : '');
+    return readCookie(name) === encoded;
+  } catch {
+    return false;
+  }
+}
+
+/** The shared cookie wins; otherwise this origin's localStorage record (migration, or cookies blocked). */
+function readVisitor(): StoredVisitor | null {
+  const fromCookie = readCookieJson<StoredVisitor>(VISITOR_COOKIE);
+  if (fromCookie?.first_channel) return fromCookie;
+  const fromLocal = readJson<StoredVisitor>('localStorage', VISITOR_KEY);
+  return fromLocal?.first_channel ? fromLocal : null;
+}
+
+function writeVisitor(visitor: StoredVisitor) {
+  if (!writeCookieJson(VISITOR_COOKIE, visitor, COOKIE_MAX_AGE_S)) writeJson('localStorage', VISITOR_KEY, visitor);
+}
+
+function readSession(now: number): StoredSession | null {
+  const fromCookie = readCookieJson<StoredSession>(SESSION_COOKIE);
+  if (fromCookie) return fromCookie;
+  const fromTab = readJson<StoredSession>('sessionStorage', SESSION_KEY);
+  // A tab marker from before the cookie existed has no timestamp: it is a live visit.
+  return fromTab ? { ...fromTab, last: fromTab.last ?? now } : null;
+}
+
+function writeSession(session: StoredSession) {
+  if (!writeCookieJson(SESSION_COOKIE, session)) writeJson('sessionStorage', SESSION_KEY, session);
 }
 
 function computeInterest(s: StoredVisitor): Interest {
@@ -298,14 +387,15 @@ export function initVisitorProfile(): VisitorProfile {
     const host = loc.hostname ?? '';
     const device = detectDevice(window.navigator?.userAgent ?? '', window.innerWidth ?? 1280);
 
-    const session = readJson<StoredSession>('sessionStorage', SESSION_KEY);
-    const isNewSession = !session?.channel || !session.counted;
+    const now = Date.now();
+    const session = readSession(now);
+    const isNewSession = isNewVisit(session, now);
     const channel = isNewSession
       ? classifyChannel({ referrer, utmSource, currentHost: host })
       : session!.channel;
 
-    let visitor = readJson<StoredVisitor>('localStorage', VISITOR_KEY);
-    if (!visitor || !visitor.first_channel) {
+    let visitor = readVisitor();
+    if (!visitor) {
       visitor = {
         first_channel: channel,
         first_referrer_domain: referrerHostname(referrer),
@@ -321,12 +411,13 @@ export function initVisitorProfile(): VisitorProfile {
     visitor.counts = visitor.counts ?? {};
     if (isNewSession) {
       visitor.visit_number = (visitor.visit_number || 0) + 1;
-      writeJson('sessionStorage', SESSION_KEY, { channel, counted: true } satisfies StoredSession);
     }
+    writeSession({ channel, counted: true, last: now } satisfies StoredSession);
     count(visitor, loc.pathname);
-    writeJson('localStorage', VISITOR_KEY, visitor);
+    writeVisitor(visitor);
 
     stored = visitor;
+    lastActivity = now;
     lastCountedPath = normalizePath(loc.pathname);
     current = build(visitor, channel, device);
   } catch {
@@ -343,13 +434,14 @@ export function initVisitorProfile(): VisitorProfile {
       last_section: null,
     };
     lastCountedPath = null;
+    lastActivity = Date.now();
     current = build(stored, channel, 'desktop');
   }
   return current;
 }
 
 /**
- * Merge this tab's in-memory record with what is in localStorage now.
+ * Merge this tab's in-memory record with the stored (cookie) record now.
  * visit_number and each section count take the larger value; first-touch
  * fields come from the existing stored record when it has them and are never
  * overwritten.
@@ -376,17 +468,36 @@ function mergeStored(fromStorage: StoredVisitor | null, memory: StoredVisitor): 
 
 export function recordPageview(pathname: string): VisitorProfile {
   if (!current || !stored) return initVisitorProfile();
-  // The landing path was already counted by init; skip repeats of the same path.
   const normalized = normalizePath(pathname);
-  if (normalized === lastCountedPath) return current;
   try {
+    const now = Date.now();
+    // A tab left idle past the visit timeout and then navigated starts a new visit. The shared
+    // session marker decides (another tab or Kaiross site may have kept the visit alive), and
+    // this page's own idle time guards against storage that cannot persist a marker at all.
+    const newVisit = isNewVisit(readSession(now), now) && now - lastActivity > VISIT_TIMEOUT_MS;
+    lastActivity = now;
+    // The landing path was already counted by init; skip repeats of the same path.
+    if (!newVisit && normalized === lastCountedPath) {
+      writeSession({ channel: current.channel, counted: true, last: now });
+      return current;
+    }
     lastCountedPath = normalized;
-    // Other tabs may have written since this one loaded: merge rather than
+    // Other tabs or Kaiross sites may have written since this one loaded: merge rather than
     // overwrite, so counts and visit_number only ever grow.
-    stored = mergeStored(readJson<StoredVisitor>('localStorage', VISITOR_KEY), stored);
+    stored = mergeStored(readVisitor(), stored);
+    let channel = current.channel;
+    if (newVisit) {
+      stored.visit_number = (stored.visit_number || 0) + 1;
+      channel = classifyChannel({
+        referrer: window.document?.referrer || null,
+        utmSource: sanitizeUtm(new URLSearchParams(window.location.search).get('utm_source')),
+        currentHost: window.location.hostname ?? '',
+      });
+    }
     count(stored, normalized);
-    writeJson('localStorage', VISITOR_KEY, stored);
-    current = { ...current, interest: computeInterest(stored) };
+    writeVisitor(stored);
+    writeSession({ channel, counted: true, last: now });
+    current = { ...current, channel, visit_number: stored.visit_number, interest: computeInterest(stored) };
   } catch {
     // Never throw from analytics.
   }

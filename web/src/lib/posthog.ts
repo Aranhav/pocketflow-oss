@@ -124,6 +124,7 @@ export function __resetPostHogForTests(): void {
   signedIn = false;
   queue.length = 0;
   lastInterest = null;
+  lastVisit = null;
   landingHref = typeof window === "undefined" ? "" : window.location.href;
   landingTime = new Date();
 }
@@ -219,6 +220,23 @@ export function updateInterest(interest: Interest): void {
   }
 }
 
+/**
+ * Re-registers the visit after a client-side navigation started a new visit (the tab sat idle
+ * past the visit timeout). Only acts when visit_number changed since it was last registered.
+ */
+let lastVisit: number | null = null;
+
+export function updateVisit(p: { channel: string; visit_number: number }) {
+  try {
+    if (!client || p.visit_number === lastVisit) return;
+    lastVisit = p.visit_number;
+    client.register({ channel: p.channel, visit_number: p.visit_number });
+    client.setPersonProperties({ last_channel: p.channel, visit_number: p.visit_number });
+  } catch {
+    // Never throw from analytics.
+  }
+}
+
 type LoadedPostHog = Parameters<NonNullable<NonNullable<Parameters<PostHog["init"]>[1]>["loaded"]>>[0];
 
 function startRecordingWhenIdle(ph: LoadedPostHog) {
@@ -241,6 +259,7 @@ function registerVisitorProfile(ph: LoadedPostHog) {
   const p = getVisitorProfile();
   if (!p) return;
   lastInterest = p.interest;
+  lastVisit = p.visit_number;
   ph.register({
     site: "pocketflow",
     channel: p.channel,

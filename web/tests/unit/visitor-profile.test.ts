@@ -110,7 +110,8 @@ function stubWindow(opts: {
     location: { pathname: opts.path ?? "/", search: opts.search ?? "", hostname: HOST },
     localStorage: opts.local,
     sessionStorage: opts.session,
-    document: { referrer: opts.referrer ?? "" },
+    // Cookies are blocked here, so these tests exercise the storage fallback.
+    document: { referrer: opts.referrer ?? "", get cookie() { return ""; }, set cookie(_v: string) {} },
     navigator: { userAgent: "Mozilla/5.0 (Macintosh) Chrome/120" },
     innerWidth: 1440,
   });
