@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
-import { updateInterest } from "@/lib/posthog";
+import { updateInterest, updateVisit } from "@/lib/posthog";
 import { recordPageview } from "@/lib/visitor-profile";
 
 /**
@@ -15,7 +15,10 @@ export function RouteAnalytics() {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (pathname) updateInterest(recordPageview(pathname).interest);
+    if (!pathname) return;
+    const profile = recordPageview(pathname);
+    updateInterest(profile.interest);
+    updateVisit(profile);
   }, [pathname]);
 
   return null;
