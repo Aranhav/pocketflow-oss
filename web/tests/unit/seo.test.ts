@@ -10,10 +10,12 @@ import { SITE_URL } from "@/lib/site-url";
 vi.mock("next/font/google", () => ({ Inter: () => ({ variable: "font-sans" }) }));
 
 describe("sitemap", () => {
-  it("lists only the public calculators page", () => {
-    expect(sitemap()).toEqual([
-      { url: `${SITE_URL}/calculators`, changeFrequency: "monthly", priority: 1 },
+  it("lists only the public calculators: the hub and one page each", () => {
+    expect(sitemap().map((e) => e.url)).toEqual([
+      `${SITE_URL}/calculators`,
+      ...["sip", "fd", "rd", "emi", "goal"].map((s) => `${SITE_URL}/calculators/${s}`),
     ]);
+    expect(sitemap()[0]).toEqual({ url: `${SITE_URL}/calculators`, changeFrequency: "monthly", priority: 1 });
   });
 });
 
