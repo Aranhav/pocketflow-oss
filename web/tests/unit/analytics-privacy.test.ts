@@ -59,7 +59,7 @@ describe("the signed-in app is blocked from session recordings", () => {
 });
 
 describe("calculator results are blocked from session recordings", () => {
-  const page = read("app/calculators/page.tsx");
+  const page = read("components/calculators/tools.tsx");
 
   /** The JSX returned by `function <name>(`, up to the next top-level function. */
   const body = (name: string) => {
