@@ -78,3 +78,17 @@ html[data-pf-out] .pf-boot-signin {
 html[data-pf-out] .pf-boot-splash {
   display: none;
 }
+
+/*
+ * The homepage at "/". It is server-rendered for crawlers and signed-out
+ * visitors, but a signed-in visitor is about to be redirected and must not see
+ * it flash: it stays hidden unless the probe has set `data-pf-out`, and the
+ * splash covers that gap instead. (Without scripting, layout.tsx's <noscript>
+ * style reverses this.)
+ */
+.pf-boot-home {
+  display: none;
+}
+html[data-pf-out] .pf-boot-home {
+  display: block;
+}

@@ -25,6 +25,7 @@ export const metadata: Metadata = {
     url: `${SITE_URL}/calculators`,
     title: "SIP, FD, RD, EMI & Goal Calculators — PocketFlow",
     description: DESCRIPTION,
+    images: ["/opengraph-image"],
   },
 };
 

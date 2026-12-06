@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gateShell } from "@/lib/public-routes";
+import { gateShell, homeAction } from "@/lib/public-routes";
 
 describe("gateShell", () => {
   it("keeps public app routes in the shell on both sides of ready, never bare or empty", () => {
@@ -16,6 +16,14 @@ describe("gateShell", () => {
     }
   });
 
+  it("treats the homepage as one case on both sides of ready, so its HTML never depends on the session", () => {
+    for (const [ready, signedIn] of [[false, false], [true, false], [true, true]]) {
+      expect(gateShell("/", ready, signedIn)).toBe("home");
+    }
+    expect(gateShell("/transactions", false, false)).toBe("splash");
+    expect(gateShell("/transactions", true, false)).toBe("none");
+  });
+
   it("leaves sign-in, sign-up and offline bare", () => {
     for (const path of ["/sign-in", "/sign-up", "/offline"]) {
       for (const [ready, signedIn] of [[false, false], [true, false], [true, true]]) {
@@ -28,5 +36,14 @@ describe("gateShell", () => {
     expect(gateShell("/dashboard", false, false)).toBe("splash");
     expect(gateShell("/dashboard", true, false)).toBe("none");
     expect(gateShell("/dashboard", true, true)).toBe("signedIn");
+  });
+});
+
+describe("homeAction", () => {
+  it("leaves it to the pre-paint CSS until ready, then shows or redirects", () => {
+    expect(homeAction(false, false)).toBe("css");
+    expect(homeAction(false, true)).toBe("css");
+    expect(homeAction(true, false)).toBe("show");
+    expect(homeAction(true, true)).toBe("redirect");
   });
 });

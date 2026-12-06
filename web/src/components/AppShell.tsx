@@ -3,7 +3,6 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NextLink from "next/link";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { StartScreenRedirect } from "@/components/StartScreenRedirect";
 import AppBar from "@mui/material/AppBar";
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
@@ -57,7 +56,7 @@ import { usePrimaryAction } from "./fab-store";
 // the dashboard is where you go to reflect, not to act. Four tabs rather than
 // five leaves each one comfortably wide on a small phone.
 const PRIMARY = [
-  { href: "/", label: "Activity", icon: <ReceiptLongIcon /> },
+  { href: "/transactions", label: "Activity", icon: <ReceiptLongIcon /> },
   { href: "/dashboard", label: "Dashboard", icon: <DashboardIcon /> },
   { href: "/accounts", label: "Accounts", icon: <AccountBalanceWalletIcon /> },
 ];
@@ -196,9 +195,9 @@ export function AppShell({
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
 
   const active = useMemo(() => {
-    const match = ALL.filter((n) => n.href !== "/" && pathname.startsWith(n.href))
+    const match = ALL.filter((n) => pathname.startsWith(n.href))
       .sort((a, b) => b.href.length - a.href.length)[0];
-    return match?.href ?? "/";
+    return match?.href ?? "/transactions";
   }, [pathname]);
 
   const title = ALL.find((n) => n.href === active)?.label ?? "PocketFlow";
@@ -233,7 +232,6 @@ export function AppShell({
       className={signedOut ? undefined : "ph-no-capture"}
       sx={{ display: "flex", minHeight: "100dvh", bgcolor: "background.default" }}
     >
-      {!signedOut && <StartScreenRedirect />}
       {/* The mobile/desktop split is CSS, not useMediaQuery: that hook is false on
           the server and on the first client render, so a desktop visitor was
           served the phone layout and the sidebar popped in after hydration,

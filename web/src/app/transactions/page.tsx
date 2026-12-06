@@ -1,6 +1,6 @@
 /**
- * Activity now lives at "/" -- the app opens on it for everyone. This keeps
- * every existing link, bookmark and account deep link ("/transactions?accountId=...")
- * working by rendering the same screen here.
+ * Activity, the signed-in ledger. "/" is the public homepage; a signed-in
+ * visitor who lands there is sent on to their start screen, which is this
+ * route by default. Account deep links ("/transactions?accountId=...") open here.
  */
-export { default } from "../page";
+export { default } from "@/components/ActivityPage";

@@ -22,11 +22,11 @@ vi.mock("@/components/AppShell", () => ({
 import { AuthGate } from "@/components/AuthGate";
 
 describe("isPublicPath", () => {
-  it.each(["/calculators", "/calculators/sip", "/sign-in", "/sign-up", "/offline"])(
+  it.each(["/", "/calculators", "/calculators/sip", "/sign-in", "/sign-up", "/offline"])(
     "treats %s as public",
     (p) => expect(isPublicPath(p)).toBe(true),
   );
-  it.each(["/", "/dashboard", "/settings", "/calculatorsx", "/sign-in/x"])(
+  it.each(["/transactions", "/dashboard", "/settings", "/calculatorsx", "/sign-in/x"])(
     "treats %s as signed-in only",
     (p) => expect(isPublicPath(p)).toBe(false),
   );
@@ -60,6 +60,17 @@ describe("AuthGate before the session is ready", () => {
       expect(html).not.toContain("pf-boot-splash");
     },
   );
+
+  it("renders the homepage and the splash together on /, for CSS to choose between", () => {
+    pathname = "/";
+    const html = render();
+    expect(html).toContain("REAL-CONTENT");
+    expect(html).toContain("pf-boot-splash");
+    // The homepage sits in the wrapper that globals.css hides until data-pf-out is set.
+    expect(html).toMatch(/class="pf-boot-home"/);
+    expect(html).not.toContain("data-shell");
+    expect(html).not.toMatch(/class="pf-boot-home" style/);
+  });
 
   it("keeps the splash on app routes", () => {
     pathname = "/dashboard";

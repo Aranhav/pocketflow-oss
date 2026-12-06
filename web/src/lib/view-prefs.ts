@@ -14,7 +14,7 @@ import { useSyncExternalStore } from "react";
 import { PERIOD_VIEWS, type PeriodView } from "@/lib/period";
 import type { ViewScope } from "@/lib/types";
 
-export type StartScreen = "/" | "/dashboard" | "/accounts";
+export type StartScreen = "/transactions" | "/dashboard" | "/accounts";
 
 export interface ViewPrefs {
   /** "self" = just me; "household" = everyone in the household. */
@@ -31,7 +31,7 @@ export interface ViewPrefs {
 export const DASHBOARD_VIEWS = PERIOD_VIEWS.map(({ value, label }) => ({ value, label }));
 
 export const START_SCREENS: { value: StartScreen; label: string }[] = [
-  { value: "/", label: "Activity" },
+  { value: "/transactions", label: "Activity" },
   { value: "/dashboard", label: "Dashboard" },
   { value: "/accounts", label: "Accounts" },
 ];
@@ -39,7 +39,7 @@ export const START_SCREENS: { value: StartScreen; label: string }[] = [
 export const DEFAULT_VIEW_PREFS: ViewPrefs = {
   scope: "self",
   viewType: "month",
-  startScreen: "/",
+  startScreen: "/transactions",
 };
 
 const KEY = "pocketflow.view-prefs";
@@ -61,13 +61,14 @@ function readViewType(raw: { viewType?: unknown; period?: unknown }): PeriodView
 }
 
 /**
- * Before Activity moved to "/", the stored value "/transactions" meant Activity
- * and "/" meant Dashboard. Everyone's default is Activity now; only an explicit
- * Dashboard or Accounts choice survives the move.
+ * Activity lives at "/transactions"; "/" is the public homepage. Older versions
+ * stored "/" (Dashboard, then Activity) or "/transactions" (Activity) here, and
+ * "/" is no longer a screen to start on. Only an explicit Dashboard or Accounts
+ * choice survives; anything else opens on Activity.
  */
 function legacyStartScreen(raw: unknown): StartScreen {
   if (raw === "/dashboard" || raw === "/accounts") return raw;
-  return "/";
+  return "/transactions";
 }
 
 function sanitize(raw: unknown): ViewPrefs {
