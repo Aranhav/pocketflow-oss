@@ -39,6 +39,7 @@ export async function generateMetadata(
       url,
       title: page.title,
       description: page.description,
+      images: ["/opengraph-image"],
     },
   };
 }

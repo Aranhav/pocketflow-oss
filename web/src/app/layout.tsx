@@ -7,7 +7,8 @@ import { AuthGate } from "@/components/AuthGate";
 import { Providers } from "@/components/Providers";
 import { RouteAnalytics } from "@/components/RouteAnalytics";
 
-import { SESSION_PROBE } from "@/lib/session-probe";
+import { NOSCRIPT_HOME_CSS, SESSION_PROBE } from "@/lib/session-probe";
+import { SITE_URL } from "@/lib/site-url";
 
 import "./globals.css";
 
@@ -20,6 +21,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  // Resolves the relative share-image URLs (and any other relative metadata URL) to the public origin.
+  metadataBase: new URL(SITE_URL),
   title: { default: "PocketFlow", template: "%s · PocketFlow" },
   description: "Track spending, budgets and net worth.",
   manifest: "/manifest.webmanifest",
@@ -41,7 +44,7 @@ export const metadata: Metadata = {
   },
   formatDetection: { telephone: false },
   // Everything is noindex unless a public route opts back in (see
-  // calculators/layout.tsx), so a new signed-in page is never indexed by
+  // page.tsx and calculators/layout.tsx), so a new signed-in page is never indexed by
   // accident. `follow` keeps links crawlable. Not paired with a robots.txt
   // Disallow: the crawler has to fetch the page to see this.
   robots: { index: false, follow: true },
@@ -66,6 +69,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={inter.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: SESSION_PROBE }} />
+        <noscript>
+          <style>{NOSCRIPT_HOME_CSS}</style>
+        </noscript>
       </head>
       <body>
         <AppRouterCacheProvider options={{ key: "mui" }}>

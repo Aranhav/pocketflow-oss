@@ -19,6 +19,7 @@ import PhoneIphoneIcon from "@mui/icons-material/PhoneIphone";
 
 import { useApp } from "@/lib/app-context";
 import { captureEvent, markSignedIn } from "@/lib/posthog";
+import { readViewPrefs } from "@/lib/view-prefs";
 
 export function SignInView() {
   const { signIn, setMode } = useApp();
@@ -36,7 +37,7 @@ export function SignInView() {
       await signIn(email.trim(), password);
       captureEvent("login_completed");
       markSignedIn();
-      router.replace("/");
+      router.replace(readViewPrefs().startScreen);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -86,7 +87,7 @@ export function SignInView() {
             startIcon={<PhoneIphoneIcon />}
             onClick={() => {
               setMode("local");
-              router.replace("/");
+              router.replace(readViewPrefs().startScreen);
             }}
           >
             Use without an account

@@ -17,6 +17,7 @@ import SavingsIcon from "@mui/icons-material/Savings";
 
 import { useApp } from "@/lib/app-context";
 import { captureEvent, markSignedIn } from "@/lib/posthog";
+import { readViewPrefs } from "@/lib/view-prefs";
 
 export function SignUpView() {
   const { signUp } = useApp();
@@ -40,7 +41,7 @@ export function SignUpView() {
       await signUp(email.trim(), password, name.trim());
       captureEvent("signup_completed");
       markSignedIn();
-      router.replace("/");
+      router.replace(readViewPrefs().startScreen);
     } catch (err) {
       setError((err as Error).message);
     } finally {

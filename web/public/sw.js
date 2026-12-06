@@ -1,13 +1,13 @@
 /* PocketFlow service worker.
  *
  * Strategy is deliberately conservative for a finance app:
- *  - the app shell is precached so a cold, offline launch still renders
+ *  - the app routes are precached so a cold, offline launch still renders
  *  - navigations and route payloads are network-first but never open-ended:
  *    a slow network falls back to cache rather than leaving a tap unanswered
  *  - static assets are cache-first (they are content-hashed by Next)
  *  - API calls are NEVER cached; showing a stale balance is worse than an error
  */
-const VERSION = "pf-v7";
+const VERSION = "pf-v8";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const ROUTES = `${VERSION}-routes`;

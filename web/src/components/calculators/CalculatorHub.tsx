@@ -57,7 +57,7 @@ export function CalculatorHub() {
         costs each month in EMI, and how much to set aside to reach an amount by a
         date. Pick one to see the figures, the formula behind them and a worked
         example. Every figure is worked out on your device as you change the numbers
-        — nothing is sent anywhere, and you do not need an account to use them.
+        — your numbers never leave it, and you do not need an account to use them.
       </Typography>
 
       <Card component="nav" aria-label="Calculators" sx={{ overflow: "hidden" }}>
