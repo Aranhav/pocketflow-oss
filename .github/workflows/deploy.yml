@@ -5,6 +5,11 @@ on:
     branches:
       - main
   workflow_dispatch:  # Allow manual triggers
+    inputs:
+      indexnow_all:
+        description: Submit every URL to IndexNow, not only new or changed ones
+        type: boolean
+        default: false
 
 # One deploy at a time, and never abandon one halfway: a cancelled rsync or
 # compose build could leave the server with a half-synced tree.
@@ -59,6 +64,15 @@ jobs:
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
           tags: tag:ci
           ping: ${{ secrets.SERVER_HOST }}
+
+      # Capture the live sitemap before the deploy so the IndexNow step can tell which
+      # URLs are new or changed afterwards. Never blocks the deploy.
+      - name: Snapshot sitemap before deploy
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          rm -f "$RUNNER_TEMP/sitemap-before.xml"
+          bash scripts/indexnow-submit.sh --snapshot pocketflow.kaiross.in "$RUNNER_TEMP/sitemap-before.xml"
 
       - name: Install SSH key
         env:
@@ -148,3 +162,15 @@ jobs:
             done
             [ "$ok" = 1 ] || { echo "Verification failed for $url"; exit 1; }
           done
+
+      # Tell IndexNow (Bing, Yandex and others) about new or changed URLs. Search pinging
+      # must never fail a deploy. Run the workflow manually with indexnow_all to submit every URL.
+      - name: Submit changed URLs to IndexNow
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          INDEXNOW_ALL: ${{ inputs.indexnow_all }}
+        run: |
+          args=()
+          if [ "$INDEXNOW_ALL" = "true" ]; then args+=(--all); fi
+          bash scripts/indexnow-submit.sh pocketflow.kaiross.in d60bbc41d74ebedab600d20b10ed4a52 "$RUNNER_TEMP/sitemap-before.xml" "${args[@]}"
