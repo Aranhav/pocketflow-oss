@@ -7,7 +7,7 @@
  *  - static assets are cache-first (they are content-hashed by Next)
  *  - API calls are NEVER cached; showing a stale balance is worse than an error
  */
-const VERSION = "pf-v8";
+const VERSION = "pf-v9";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 const ROUTES = `${VERSION}-routes`;
