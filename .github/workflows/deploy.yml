@@ -20,7 +20,9 @@ concurrency:
 jobs:
   test:
     name: Typecheck and unit tests
-    runs-on: ubuntu-latest
+    # Runner is picked by the repo variable SELF_HOSTED_RUNNER (a self-hosted runner label).
+    # Leave it empty or delete it to use GitHub-hosted ubuntu-latest. Every step works on both.
+    runs-on: ${{ vars.SELF_HOSTED_RUNNER || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: web
@@ -49,15 +51,20 @@ jobs:
     name: Deploy to Production
     needs: test
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # Runner is picked by the repo variable SELF_HOSTED_RUNNER (a self-hosted runner label).
+    # Leave it empty or delete it to use GitHub-hosted ubuntu-latest. Every step works on both.
+    runs-on: ${{ vars.SELF_HOSTED_RUNNER || 'ubuntu-latest' }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # The server sits on a home network reachable only over Tailscale,
-      # so the runner joins the tailnet before any SSH step.
+      # The server sits on a home network reachable only over Tailscale, so a GitHub-hosted
+      # runner joins the tailnet before any SSH step. A self-hosted runner is expected to be
+      # on the tailnet already; set RUNNER_NEEDS_TAILSCALE=true if it is not. Skipped when
+      # deploying in place.
       - name: Connect to Tailscale
+        if: ${{ vars.DEPLOY_ON_RUNNER != 'true' && (!vars.SELF_HOSTED_RUNNER || vars.RUNNER_NEEDS_TAILSCALE == 'true') }}
         uses: tailscale/github-action@v4
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -74,14 +81,19 @@ jobs:
           rm -f "$RUNNER_TEMP/sitemap-before.xml"
           bash scripts/indexnow-submit.sh --snapshot pocketflow.kaiross.in "$RUNNER_TEMP/sitemap-before.xml"
 
+      # Plain ssh so this also runs on a self-hosted runner. Key material lives in
+      # $RUNNER_TEMP (a self-hosted runner shares its home with other jobs) and is removed
+      # at the end. When the runner lives on the production server itself (repo var
+      # DEPLOY_ON_RUNNER=true), the steps below sync and restart locally: no SSH, no Tailscale.
       - name: Install SSH key
+        if: ${{ vars.DEPLOY_ON_RUNNER != 'true' }}
         env:
           SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
+          dir="$RUNNER_TEMP/deploy-ssh"
+          mkdir -p "$dir" && chmod 700 "$dir"
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          chmod 600 "$dir/key"
 
       # --delete keeps the server tree identical to the repo, so everything that
       # exists only on the server MUST be excluded: excluded paths are neither
@@ -91,22 +103,35 @@ jobs:
       #   ops/.secrets.env    secrets
       # The rest are build output and VCS metadata that never belong on the server.
       - name: Sync repository to server
+        env:
+          DEPLOY_ON_RUNNER: ${{ vars.DEPLOY_ON_RUNNER }}
+          SSH_HOST: ${{ secrets.SERVER_HOST }}
+          SSH_USER: ${{ secrets.SERVER_USER }}
+          SSH_PORT: ${{ secrets.SERVER_PORT || 22 }}
         run: |
-          rsync -az --delete \
-            --exclude='.git' \
-            --exclude='.github' \
-            --exclude='node_modules' \
-            --exclude='/web/node_modules' \
-            --exclude='/web/.next' \
-            --exclude='/api/target' \
-            --exclude='/backups/' \
-            --exclude='/ops/.env' \
-            --exclude='/ops/.secrets.env' \
-            --exclude='.env' \
-            --exclude='*.tsbuildinfo' \
-            --exclude='next-env.d.ts' \
-            -e "ssh -i ~/.ssh/deploy_key -p ${{ secrets.SERVER_PORT || 22 }} -o StrictHostKeyChecking=accept-new" \
-            ./ "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:pocketflow/"
+          excludes=(
+            --exclude='.git'
+            --exclude='.github'
+            --exclude='node_modules'
+            --exclude='/web/node_modules'
+            --exclude='/web/.next'
+            --exclude='/api/target'
+            --exclude='/backups/'
+            --exclude='/ops/.env'
+            --exclude='/ops/.secrets.env'
+            --exclude='.env'
+            --exclude='*.tsbuildinfo'
+            --exclude='next-env.d.ts'
+          )
+          if [ "$DEPLOY_ON_RUNNER" = "true" ]; then
+            mkdir -p ~/pocketflow
+            rsync -az --delete "${excludes[@]}" ./ ~/pocketflow/
+          else
+            dir="$RUNNER_TEMP/deploy-ssh"
+            rsync -az --delete "${excludes[@]}" \
+              -e "ssh -i $dir/key -p $SSH_PORT -o UserKnownHostsFile=$dir/known_hosts -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -o BatchMode=yes" \
+              ./ "$SSH_USER@$SSH_HOST:pocketflow/"
+          fi
 
       # The PostHog key is a build-time value. ops/.env on the server normally
       # supplies it; when the secret is set it wins (a shell variable beats the
@@ -114,14 +139,17 @@ jobs:
       # values never appear in a process list.
       - name: Build and restart
         env:
+          DEPLOY_ON_RUNNER: ${{ vars.DEPLOY_ON_RUNNER }}
+          SSH_HOST: ${{ secrets.SERVER_HOST }}
+          SSH_USER: ${{ secrets.SERVER_USER }}
+          SSH_PORT: ${{ secrets.SERVER_PORT || 22 }}
           POSTHOG_KEY: ${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
           POSTHOG_HOST: ${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}
         run: |
           # base64 keeps any quote or shell metacharacter in a secret inert in the script.
           KEY_B64=$(printf '%s' "$POSTHOG_KEY" | base64 | tr -d '\n')
           HOST_B64=$(printf '%s' "$POSTHOG_HOST" | base64 | tr -d '\n')
-          ssh -i ~/.ssh/deploy_key -p ${{ secrets.SERVER_PORT || 22 }} -o StrictHostKeyChecking=accept-new \
-            "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" 'bash -s' <<EOF
+          script=$(cat <<EOF
           set -e
           cd ~/pocketflow/ops
           KEY=\$(printf '%s' '$KEY_B64' | base64 -d)
@@ -135,6 +163,18 @@ jobs:
           docker compose up -d --force-recreate --no-deps edge
           docker image prune -f
           EOF
+          )
+          if [ "$DEPLOY_ON_RUNNER" = "true" ]; then
+            # Containers must not inherit the job tokens or the tracking id the runner uses to kill leftovers.
+            env -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+              RUNNER_TRACKING_ID=dontKillMe bash -s <<< "$script"
+          else
+            dir="$RUNNER_TEMP/deploy-ssh"
+            ssh -i "$dir/key" -p "$SSH_PORT" \
+              -o UserKnownHostsFile="$dir/known_hosts" -o StrictHostKeyChecking=accept-new \
+              -o IdentitiesOnly=yes -o BatchMode=yes \
+              "$SSH_USER@$SSH_HOST" 'bash -s' <<< "$script"
+          fi
 
       - name: Purge Cloudflare cache for this site
         env:
@@ -174,3 +214,7 @@ jobs:
           args=()
           if [ "$INDEXNOW_ALL" = "true" ]; then args+=(--all); fi
           bash scripts/indexnow-submit.sh pocketflow.kaiross.in d60bbc41d74ebedab600d20b10ed4a52 "$RUNNER_TEMP/sitemap-before.xml" "${args[@]}"
+
+      - name: Remove deploy key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/deploy-ssh"
