@@ -35,7 +35,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+          # The npm cache only helps GitHub-hosted runners. On the self-hosted runner ~/.npm
+          # already persists, and caching it would upload the server's whole shared npm cache.
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
