@@ -36,6 +36,8 @@ const ALLOWED: Record<string, (v: unknown) => boolean> = {
   // Which calculator (sip, fd, rd, loan, goal). Never a figure typed into it.
   calculator: isToken,
   location: isToken,
+  // Which homepage call to action was clicked. Closed vocabulary.
+  cta: (v) => v === "sign_up" || v === "sign_in" || v === "calculators",
   // A bare hostname (outbound links). Never a path or query.
   target: (v) => typeof v === "string" && /^[a-z0-9.-]{1,80}$/i.test(v),
   // Closed vocabulary: anything else is dropped, so a message can never ride along.

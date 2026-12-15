@@ -10,6 +10,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 
 import { CALCULATORS } from "@/lib/calculator-content";
+import { trackHomeCta } from "@/lib/home-cta";
 import { HOME_DESCRIPTION, HOME_FEATURES, REPO_URL } from "@/lib/home-content";
 
 const MAX_WIDTH = 960;
@@ -50,10 +51,10 @@ export function HomePage() {
             PocketFlow
           </Link>
           <Stack component="nav" aria-label="Main" direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <Box component={Link} href="/calculators" sx={{ ...TEXT_LINK, px: 1 }}>
+            <Box component={Link} href="/calculators" sx={{ ...TEXT_LINK, px: 1 }} onClick={() => trackHomeCta("calculators", "nav")}>
               Calculators
             </Box>
-            <Button component={Link} href="/sign-in" variant="outlined">
+            <Button component={Link} href="/sign-in" variant="outlined" onClick={() => trackHomeCta("sign_in", "nav")}>
               Sign in
             </Button>
           </Stack>
@@ -73,10 +74,10 @@ export function HomePage() {
               {HOME_DESCRIPTION}
             </Typography>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-              <Button component={Link} href="/sign-up" variant="contained" size="large">
+              <Button component={Link} href="/sign-up" variant="contained" size="large" onClick={() => trackHomeCta("sign_up", "hero")}>
                 Create a free account
               </Button>
-              <Button component={Link} href="/sign-in" variant="outlined" size="large">
+              <Button component={Link} href="/sign-in" variant="outlined" size="large" onClick={() => trackHomeCta("sign_in", "hero")}>
                 Sign in
               </Button>
             </Stack>
@@ -122,6 +123,7 @@ export function HomePage() {
                   key={c.slug}
                   component={Link}
                   href={`/calculators/${c.slug}`}
+                  onClick={() => trackHomeCta("calculators", "calculator_list", c.slug)}
                   sx={{
                     display: "block",
                     minHeight: 56,
@@ -166,8 +168,8 @@ export function HomePage() {
           sx={{ maxWidth: MAX_WIDTH, mx: "auto", ...PAD, py: 2, alignItems: { sm: "center" } }}
         >
           <Stack component="nav" aria-label="Footer" direction="row" useFlexGap sx={{ flexWrap: "wrap", columnGap: 2.5 }}>
-            <Box component={Link} href="/calculators" sx={TEXT_LINK}>Calculators</Box>
-            <Box component={Link} href="/sign-in" sx={TEXT_LINK}>Sign in</Box>
+            <Box component={Link} href="/calculators" sx={TEXT_LINK} onClick={() => trackHomeCta("calculators", "footer")}>Calculators</Box>
+            <Box component={Link} href="/sign-in" sx={TEXT_LINK} onClick={() => trackHomeCta("sign_in", "footer")}>Sign in</Box>
             <Box component="a" href={REPO_URL} sx={TEXT_LINK}>GitHub</Box>
             <Box component="a" href="https://kaiross.in" sx={TEXT_LINK}>kaiross.in</Box>
           </Stack>

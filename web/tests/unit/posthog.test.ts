@@ -350,13 +350,24 @@ describe("sanitizeProps", () => {
         kind: "kaiross",
         target: "tools.kaiross.in",
         location: "calculators",
+        cta: "sign_up",
       })
     ).toEqual({
       calculator: "sip",
       kind: "kaiross",
       target: "tools.kaiross.in",
       location: "calculators",
+      cta: "sign_up",
     });
+  });
+
+  it("allows only the known homepage cta values", async () => {
+    const { sanitizeProps } = await freshModule();
+    for (const cta of ["sign_up", "sign_in", "calculators"]) {
+      expect(sanitizeProps({ cta, location: "hero" })).toEqual({ cta, location: "hero" });
+    }
+    expect(sanitizeProps({ cta: "someone@example.com" })).toEqual({});
+    expect(sanitizeProps({ cta: "sign_up now" })).toEqual({});
   });
 
   it("rejects amounts, names, emails, messages, paths and unknown keys", async () => {
