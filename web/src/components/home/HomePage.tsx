@@ -123,7 +123,7 @@ export function HomePage() {
                   key={c.slug}
                   component={Link}
                   href={`/calculators/${c.slug}`}
-                  onClick={() => trackHomeCta("calculators", "calculator_list")}
+                  onClick={() => trackHomeCta("calculators", "calculator_list", c.slug)}
                   sx={{
                     display: "block",
                     minHeight: 56,
