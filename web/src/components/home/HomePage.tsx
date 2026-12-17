@@ -171,7 +171,7 @@ export function HomePage() {
             <Box component={Link} href="/calculators" sx={TEXT_LINK} onClick={() => trackHomeCta("calculators", "footer")}>Calculators</Box>
             <Box component={Link} href="/sign-in" sx={TEXT_LINK} onClick={() => trackHomeCta("sign_in", "footer")}>Sign in</Box>
             <Box component="a" href={REPO_URL} sx={TEXT_LINK}>GitHub</Box>
-            <Box component="a" href="https://kaiross.in" sx={TEXT_LINK}>kaiross.in</Box>
+            <Box component="a" href="https://kaiross.in/?utm_source=pocketflow&utm_medium=footer&utm_campaign=made_with_love" sx={TEXT_LINK}>kaiross.in</Box>
           </Stack>
         </Stack>
       </Box>
