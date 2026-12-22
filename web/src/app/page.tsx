@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 
 import { HomePage } from "@/components/home/HomePage";
+import { jsonLdString } from "@/lib/calculator-jsonld";
 import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/home-content";
+import { homeJsonLd } from "@/lib/home-jsonld";
 import { SITE_URL } from "@/lib/site-url";
 import { zoomableViewport } from "@/lib/zoomable-viewport";
 
@@ -37,5 +39,13 @@ export const metadata: Metadata = {
 export const viewport = zoomableViewport;
 
 export default function Page() {
-  return <HomePage />;
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLdString(homeJsonLd()) }}
+      />
+      <HomePage />
+    </>
+  );
 }

@@ -6,6 +6,7 @@ import { metadata as homeMetadata } from "@/app/page";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/home-content";
+import { homeJsonLd } from "@/lib/home-jsonld";
 import { SITE_URL } from "@/lib/site-url";
 
 // next/font only works under the Next compiler; the root layout needs it at import.
@@ -54,5 +55,25 @@ describe("page robots metadata", () => {
 
   it("opts the calculators back in to indexing", () => {
     expect(calculatorsMetadata.robots).toEqual({ index: true, follow: true });
+  });
+});
+
+describe("homepage JSON-LD", () => {
+  it("names the site and the source, both published by the Kaiross parent entity", () => {
+    const data = homeJsonLd();
+    expect(JSON.parse(JSON.stringify(data))).toEqual(data);
+    const [site, source] = data["@graph"];
+    expect(site["@type"]).toBe("WebSite");
+    expect(site.url).toBe(`${SITE_URL}/`);
+    expect(source["@type"]).toBe("SoftwareSourceCode");
+    expect(source.license).toContain("MIT");
+    for (const node of data["@graph"]) {
+      expect(node.publisher).toEqual({
+        "@type": "Organization",
+        "@id": "https://kaiross.in/#organization",
+        name: "Kaiross",
+        url: "https://kaiross.in",
+      });
+    }
   });
 });
