@@ -55,6 +55,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     # Runner is picked by the repo variable SELF_HOSTED_RUNNER (a self-hosted runner label).
     # Leave it empty or delete it to use GitHub-hosted ubuntu-latest. Every step works on both.
+    # That is the only switch: without it DEPLOY_ON_RUNNER is ignored and the deploy goes over SSH.
     runs-on: ${{ vars.SELF_HOSTED_RUNNER || 'ubuntu-latest' }}
 
     steps:
@@ -66,7 +67,7 @@ jobs:
       # on the tailnet already; set RUNNER_NEEDS_TAILSCALE=true if it is not. Skipped when
       # deploying in place.
       - name: Connect to Tailscale
-        if: ${{ vars.DEPLOY_ON_RUNNER != 'true' && (!vars.SELF_HOSTED_RUNNER || vars.RUNNER_NEEDS_TAILSCALE == 'true') }}
+        if: ${{ !vars.SELF_HOSTED_RUNNER || (vars.DEPLOY_ON_RUNNER != 'true' && vars.RUNNER_NEEDS_TAILSCALE == 'true') }}
         uses: tailscale/github-action@v4
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
@@ -88,7 +89,7 @@ jobs:
       # at the end. When the runner lives on the production server itself (repo var
       # DEPLOY_ON_RUNNER=true), the steps below sync and restart locally: no SSH, no Tailscale.
       - name: Install SSH key
-        if: ${{ vars.DEPLOY_ON_RUNNER != 'true' }}
+        if: ${{ !vars.SELF_HOSTED_RUNNER || vars.DEPLOY_ON_RUNNER != 'true' }}
         env:
           SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
@@ -106,7 +107,7 @@ jobs:
       # The rest are build output and VCS metadata that never belong on the server.
       - name: Sync repository to server
         env:
-          DEPLOY_ON_RUNNER: ${{ vars.DEPLOY_ON_RUNNER }}
+          DEPLOY_ON_RUNNER: ${{ vars.SELF_HOSTED_RUNNER && vars.DEPLOY_ON_RUNNER }}
           SSH_HOST: ${{ secrets.SERVER_HOST }}
           SSH_USER: ${{ secrets.SERVER_USER }}
           SSH_PORT: ${{ secrets.SERVER_PORT || 22 }}
@@ -141,7 +142,7 @@ jobs:
       # values never appear in a process list.
       - name: Build and restart
         env:
-          DEPLOY_ON_RUNNER: ${{ vars.DEPLOY_ON_RUNNER }}
+          DEPLOY_ON_RUNNER: ${{ vars.SELF_HOSTED_RUNNER && vars.DEPLOY_ON_RUNNER }}
           SSH_HOST: ${{ secrets.SERVER_HOST }}
           SSH_USER: ${{ secrets.SERVER_USER }}
           SSH_PORT: ${{ secrets.SERVER_PORT || 22 }}
